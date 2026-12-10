@@ -165,7 +165,7 @@ function TripDetail({ trip, onBack, onShowRoute }: { trip: Trip; onBack(): void;
   };
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div className="atlas-scroll h-full overflow-y-auto">
       <header className="flex items-center gap-2 px-4 pb-2 pt-4">
         <button aria-label={t("back")} onClick={onBack} className="grid size-9 place-items-center rounded-xl hover:bg-[color:var(--panel-hi)]"><ArrowLeft className="size-5" /></button>
         <input aria-label={t("tripName")} className="h-9 min-w-0 flex-1 rounded-lg bg-transparent px-2 text-lg font-semibold outline-none focus:ring-2 focus:ring-[color:var(--accent)]" value={draftName} maxLength={120}
@@ -175,7 +175,7 @@ function TripDetail({ trip, onBack, onShowRoute }: { trip: Trip; onBack(): void;
             else setDraftName(trip.name);
           }} />
       </header>
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overflow-x-hidden px-4 pb-4">
+      <div className="min-w-0 space-y-4 px-4 pb-4">
         <div>
           <label htmlFor="trip-status" className="mb-1 block text-xs text-[color:var(--muted)]">{t("status")}</label>
           <select id="trip-status" className={field} value={trip.status} onChange={(e) => {

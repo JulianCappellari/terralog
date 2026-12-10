@@ -79,3 +79,143 @@ test("tablet keeps a usable map beside the workspace", async ({ page }, testInfo
   });
   await page.screenshot({ path: testInfo.outputPath("viajes-tablet.png") });
 });
+
+test("320px filters combine visited, planned and wishlist places and can be cleared", async ({ page }, testInfo) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  const search = page.getByRole("combobox", { name: "Buscar lugares" });
+  const sheet = page.getByRole("complementary", { name: "Ficha del lugar" });
+
+  for (const [query, city, action] of [
+    ["barcelona", /Barcelona España/, "visited"],
+    ["lima", /Lima Perú/, "planned"],
+    ["paris", /Paris Francia/, "wishlist"],
+  ] as const) {
+    await search.fill(query);
+    await page.getByRole("option", { name: city }).first().tap();
+    if (action === "wishlist") {
+      const wish = sheet.getByRole("button", { name: "Quiero ir", exact: true });
+      await wish.tap();
+      await expect(wish).toHaveAttribute("aria-pressed", "true");
+    } else {
+      await sheet.getByRole("button", { name: "Registrar visita" }).tap();
+      if (action === "planned") await sheet.getByLabel("Desde · Año").fill("2099");
+      await sheet.getByRole("button", { name: "Guardar visita" }).tap();
+      await expect(sheet.getByText(action === "planned" ? "Planeada" : "Realizada", { exact: true })).toBeVisible();
+    }
+    await sheet.getByRole("button", { name: "Cerrar", exact: true }).tap();
+  }
+  const pins = () => page.locator(".tl-pin .tl-label").allTextContents().then((labels) => labels.sort());
+  await expect.poll(pins).toEqual(["Barcelona", "Lima", "Paris"]);
+  await page.getByRole("button", { name: "Filtros", exact: true }).tap();
+  const filters = page.getByRole("region", { name: "Filtrar el mapa" });
+  await filters.getByText("Visitados", { exact: true }).tap();
+  await expect.poll(pins).toEqual(["Barcelona"]);
+  await expect.poll(() => page.evaluate(() => {
+    type DebugMap = { getFeatureState(feature: { source: string; id: string }): { s?: string }; getLayoutProperty(layer: string, name: string): string };
+    const map = (window as unknown as { __terralogMap: DebugMap }).__terralogMap;
+    return ["ES", "PE", "FR"].map((id) => map.getFeatureState({ source: "countries", id }).s).concat(map.getLayoutProperty("ref-cities", "visibility"));
+  })).toEqual(["visited", "none", "none", "none"]);
+  await filters.getByText("Planeados", { exact: true }).tap();
+  await expect.poll(pins).toEqual(["Barcelona", "Lima"]);
+  await filters.getByText("Visitados", { exact: true }).tap();
+  await filters.getByText("Planeados", { exact: true }).tap();
+  await filters.getByText("Quiero visitar", { exact: true }).tap();
+  await expect.poll(pins).toEqual(["Paris"]);
+  await expect(page.getByText("Visita guardada", { exact: true })).toBeHidden();
+  await page.screenshot({ path: testInfo.outputPath("filtros-mapamundi-320.png"), scale: "css" });
+  await page.getByRole("button", { name: "Ver resultados" }).tap();
+  await expect(filters).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Filtros (1 activo)" })).toBeVisible();
+  await expect.poll(pins).toEqual(["Paris"]);
+  await page.getByRole("button", { name: "Filtros (1 activo)" }).tap();
+  await filters.getByRole("button", { name: "Limpiar" }).tap();
+  await expect.poll(pins).toEqual(["Barcelona", "Lima", "Paris"]);
+  await filters.getByRole("checkbox", { name: "Visitados" }).focus();
+  await page.keyboard.press("Space");
+  await expect.poll(pins).toEqual(["Barcelona"]);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Filtros (1 activo)" })).toBeFocused();
+});
+
+test("touch panning, pinch zoom and native panel scrolling stay independent", async ({ page, context }) => {
+  await page.setViewportSize({ width: 390, height: 660 });
+  await context.grantPermissions(["geolocation"]);
+  await context.setGeolocation({ latitude: 40.416, longitude: -3.703, accuracy: 10 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Mi ubicación" }).tap();
+  await expect(page.locator(".tl-location")).toBeVisible();
+  const camera = () => page.evaluate(() => {
+    const map = (window as unknown as { __terralogMap: { getZoom(): number; getCenter(): { lng: number }; getPixelRatio(): number } }).__terralogMap;
+    return { longitude: map.getCenter().lng, zoom: map.getZoom(), scale: map.getPixelRatio() };
+  });
+  await expect.poll(async () => Math.abs((await camera()).longitude - -3.703)).toBeLessThan(0.05);
+  expect((await camera()).scale).toBeLessThanOrEqual(1.5);
+
+  const cdp = await context.newCDPSession(page);
+  type Point = { x: number; y: number };
+  async function drag(start: Point[], end: Point[]) {
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: start });
+    for (let step = 1; step <= 8; step++) {
+      const touchPoints = start.map((point, i) => ({
+        x: point.x + (end[i].x - point.x) * step / 8,
+        y: point.y + (end[i].y - point.y) * step / 8,
+      }));
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints });
+    }
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  }
+  const start = await camera();
+  await drag([{ x: 140, y: 280 }], [{ x: 260, y: 310 }]);
+  await expect.poll(async () => Math.abs((await camera()).longitude - start.longitude)).toBeGreaterThan(0.1);
+  const zoom = (await camera()).zoom;
+  await drag([{ x: 140, y: 280 }, { x: 240, y: 280 }], [{ x: 75, y: 280 }, { x: 305, y: 280 }]);
+  await expect.poll(async () => (await camera()).zoom).toBeGreaterThan(zoom + 0.35);
+
+  await page.getByRole("combobox", { name: "Buscar lugares" }).fill("madrid");
+  await page.getByRole("option", { name: /Madrid España/ }).first().tap();
+  await expect(page.locator(".tl-selection")).toBeVisible();
+  const sheet = page.getByRole("complementary", { name: "Ficha del lugar" });
+  await sheet.getByRole("button", { name: "Registrar hoy", exact: true }).tap();
+  const scroll = sheet.locator(".atlas-scroll");
+  await scroll.evaluate((element) => { element.scrollTop = 0; });
+  const bounds = (await scroll.boundingBox())!;
+  await drag([{ x: bounds.x + 9, y: bounds.y + 155 }], [{ x: bounds.x + 9, y: bounds.y + 20 }]);
+  await expect.poll(() => scroll.evaluate((element) => element.scrollTop)).toBeGreaterThan(50);
+  await sheet.getByRole("button", { name: "Guardar visita" }).tap();
+  await expect(sheet.getByText("Visitas · 1")).toBeVisible();
+  await expect(page.locator(".tl-pin", { hasText: "Madrid" })).toHaveCount(1);
+});
+
+test("mobile passport saves an individual design, exports it and can reset it", async ({ page }, testInfo) => {
+  await page.goto("/");
+  await page.getByRole("combobox", { name: "Buscar lugares" }).fill("España");
+  await page.getByRole("option", { name: /España País/ }).first().tap();
+  await page.getByRole("button", { name: "Marcar como conocido" }).tap();
+  await expect(page.getByRole("button", { name: "Quitar marca de conocido" })).toBeVisible();
+  await expect(page.locator(".tl-pin", { hasText: "España" })).toHaveCount(1);
+  await page.getByRole("button", { name: "Más", exact: true }).tap();
+  await page.getByRole("button", { name: "Pasaporte", exact: true }).tap();
+  await page.getByRole("button", { name: "Personalizar sello de España" }).tap();
+  await page.getByRole("button", { name: "Rojo ladrillo" }).tap();
+  await page.getByLabel("Forma").selectOption("octagon");
+  await page.getByLabel("Símbolo").selectOption("mountain");
+  await page.getByLabel("Texto corto (opcional)").fill("Ruta del norte");
+  await page.getByRole("button", { name: "Guardar sello" }).tap();
+  const stamp = page.getByRole("img", { name: /Sello de España/ });
+  await expect(stamp).toHaveAttribute("src", /Ruta%20del%20norte/);
+  await page.screenshot({ path: testInfo.outputPath("pasaporte-personalizado.png"), scale: "css" });
+  const downloadPromise = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Exportar SVG" }).tap();
+  const path = await (await downloadPromise).path();
+  expect(await (await import("node:fs/promises")).readFile(path, "utf8")).toContain("Ruta del norte");
+  await page.reload();
+  await page.getByRole("button", { name: "Más", exact: true }).tap();
+  await page.getByRole("button", { name: "Pasaporte", exact: true }).tap();
+  await expect(stamp).toHaveAttribute("src", /Ruta%20del%20norte/);
+  await page.getByRole("button", { name: "Personalizar sello de España" }).tap();
+  await page.getByRole("button", { name: "Restablecer diseño" }).tap();
+  await expect(stamp).not.toHaveAttribute("src", /Ruta%20del%20norte/);
+});

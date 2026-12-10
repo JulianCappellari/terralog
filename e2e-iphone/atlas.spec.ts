@@ -40,6 +40,10 @@ test("touch opens, expands and restores the map sheet", async ({ page }, testInf
   await expect(panel.getByRole("heading", { name: "Barcelona" })).toBeVisible();
   await expect(map).toBeVisible();
   await expect(map.locator("canvas")).toBeVisible();
+  await expect.poll(() => map.locator("canvas").evaluate((canvas) => ({
+    deviceRatio: window.devicePixelRatio,
+    mapRatio: canvas instanceof HTMLCanvasElement ? canvas.width / canvas.clientWidth : 0,
+  }))).toMatchObject({ deviceRatio: 3, mapRatio: expect.closeTo(1.5, 1) });
   await panel.getByRole("button", { name: "Expandir panel" }).tap();
   await expect(map).toBeHidden();
   await panel.getByRole("button", { name: "Reducir panel" }).tap();
@@ -110,6 +114,19 @@ test("first online visit can be reopened offline with the local city index", asy
   await nav.getByRole("button", { name: "Lugares", exact: true }).tap();
   await expect(page.getByRole("list", { name: /Lista de lugares/ })).toContainText("Barcelona");
   await nav.getByRole("button", { name: "Mapa", exact: true }).tap();
+  const filtersButton = page.getByRole("button", { name: "Filtros", exact: true });
+  await filtersButton.tap();
+  const filters = page.getByRole("region", { name: "Filtrar el mapa" });
+  await filters.getByText("Visitados", { exact: true }).tap();
+  await filters.getByRole("button", { name: "Cerrar filtros" }).tap();
+  await expect(page.getByText("No hay lugares con estos filtros.", { exact: true })).toBeVisible();
+  await expect(page.locator(".tl-pin")).toHaveCount(0);
+  await page.getByRole("button", { name: "Filtros (1 activo)" }).tap();
+  await filters.getByText("Favoritos", { exact: true }).tap();
+  await expect(page.locator(".tl-pin")).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Filtros (2 activos)" })).toBeVisible();
+  await filters.getByRole("button", { name: "Limpiar" }).tap();
+  await filters.getByRole("button", { name: "Cerrar filtros" }).tap();
   await page.getByRole("combobox", { name: "Buscar lugares" }).fill("madrid");
   await expect(page.getByRole("option", { name: /Madrid España/ }).first()).toBeVisible();
 });

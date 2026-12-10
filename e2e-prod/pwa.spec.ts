@@ -10,6 +10,7 @@ test("production: security headers, no console errors / CSP violations, map rend
   expect(h["content-security-policy"]).not.toContain("unsafe-eval");
   expect(h["x-content-type-options"]).toBe("nosniff");
   expect(h["x-powered-by"]).toBeUndefined();
+  expect(h["permissions-policy"]).toContain("geolocation=(self)");
   await expect(page.getByTestId("map")).toBeVisible();
   const box = page.getByRole("combobox", { name: "Buscar lugares" });
   await box.fill("barcelona");
@@ -68,14 +69,29 @@ test("PWA: manifest, service worker, and the app opens fully offline with persis
 test("production: SEO endpoints (robots, Open Graph image, social meta) and a calendar-clean map dataset", async ({ page }) => {
   const robots = await page.request.get("/robots.txt");
   expect(robots.ok()).toBe(true);
-  expect(await robots.text()).toContain("User-Agent: *");
+  expect(await robots.text()).toContain("Sitemap: http://localhost:3200/sitemap.xml");
+  const sitemap = await page.request.get("/sitemap.xml");
+  expect(await sitemap.text()).toContain("<loc>http://localhost:3200/acerca</loc>");
   const og = await page.request.get("/opengraph-image");
   expect(og.ok()).toBe(true);
   expect(og.headers()["content-type"]).toContain("image/png");
+  const favicon = await page.request.get("/favicon.ico");
+  expect(favicon.ok()).toBe(true);
+  expect(favicon.headers()["content-type"]).toContain("image/");
   await page.goto("/");
+  await expect(page.locator('link[rel="canonical"]')).toHaveJSProperty("href", "http://localhost:3200/");
+  const data = await page.locator('script[type="application/ld+json"]').textContent();
+  expect(JSON.parse(data!)).toMatchObject({ "@type": "WebApplication", name: "TERRALOG" });
   await expect(page.locator('meta[property="og:title"]')).toHaveAttribute("content", /TERRALOG/);
   await expect(page.locator('meta[property="og:image"]')).toHaveCount(1);
   await expect(page.locator('meta[name="description"]')).toHaveAttribute("content", /atlas/i);
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto("/acerca");
+  await expect(page.getByRole("heading", { name: "Tu atlas personal de viajes" })).toBeVisible();
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", "http://localhost:3200/acerca");
+  await expect(page.getByRole("link", { name: "Abrir el atlas" })).toHaveAttribute("href", "/");
+  await page.getByRole("heading", { name: "Un atlas que llevás con vos" }).scrollIntoViewIfNeeded();
+  await expect(page.getByRole("heading", { name: "Un atlas que llevás con vos" })).toBeInViewport();
   const geo = await (await page.request.get("/data/countries.geojson")).json();
   const jump = (g: { type: string; coordinates: number[][][] | number[][][][] }) => {
     const polys = (g.type === "Polygon" ? [g.coordinates] : g.coordinates) as number[][][][];

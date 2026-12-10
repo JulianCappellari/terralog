@@ -1,13 +1,13 @@
 /* TERRALOG's local-first app shell. Only same-origin app assets are written to Cache Storage.
  * The user's places, visits and photos live independently in IndexedDB.
  */
-const VERSION = "v3";
+const VERSION = "v4";
 const SHELL = `terralog-shell-${VERSION}`;
 const ASSETS = `terralog-assets-${VERSION}`;
 const PREPARED = "/__terralog_offline_prepared__";
 const MAX_ASSETS = 150;
 const CORE = [
-  "/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png", "/icons/apple-touch-icon.png", "/icons/maskable-512.png",
+  "/manifest.webmanifest", "/icons/terralog.svg", "/icons/icon-192.png", "/icons/icon-512.png", "/icons/apple-touch-icon.png", "/icons/maskable-512.png",
   "/data/countries.geojson", "/data/cities.json", "/vendor/maplibre/maplibre-gl-worker.mjs",
 ];
 

@@ -3,7 +3,8 @@ import { create } from "zustand";
 import * as repo from "@/application/repository";
 import { getDb } from "@/infrastructure/db";
 import type { CityRef, UserPlace, Visit } from "@/domain/types";
-import type { CountCriterion } from "@/domain/rules/stats";
+import type { CountCriterion, StateKey } from "@/domain/rules/stats";
+import { readMapFilters } from "@/domain/geo/mapFilters";
 import { isFutureDate, type NewPlaceInput, type NewVisitInput } from "@/domain/rules/commands";
 import { planImport, type ImportError } from "@/domain/exchange/exchange";
 import { createResolver } from "@/domain/exchange/resolve";
@@ -12,6 +13,7 @@ import { COUNTRIES, COUNTRY_BY_ISO, loadCities } from "@/domain/geo/reference";
 import type { Trip } from "@/domain/trips/trips";
 import { MAX_BATCH, validateFile, type MediaMeta } from "@/domain/media/media";
 import { processImage } from "@/infrastructure/image";
+import { PASSPORT_STYLES_SETTING, passportStylesSchema, type PassportStyles, type StampStyle } from "@/domain/passport/stampStyle";
 
 export type Panel = "none" | "place" | "stats" | "places" | "settings" | "trips" | "passport" | "gallery" | "journal" | "more";
 export type Locale = "es" | "en";
@@ -40,10 +42,13 @@ interface AtlasState {
   target: Target | null;
   panel: Panel;
   focus: { lng: number; lat: number; zoom: number; seq: number } | null;
-  fitTick: number; // incremented to ask the map to frame all of the user's places
+  fitTick: number; // incremented to ask the map to frame the current selection of places
   requestFit(): void;
   globe: boolean;
   layers: LayerToggles;
+  mapFilters: StateKey[];
+  passportStyles: PassportStyles;
+  saveStampStyle(iso2: string, style: StampStyle | null): Promise<void>;
   locale: Locale;
   theme: Theme;
   criterion: CountCriterion;
@@ -56,7 +61,7 @@ interface AtlasState {
   setPanel(p: Panel): void;
   flyTo(lng: number, lat: number, zoom: number): void;
   setCamera(c: Camera): void;
-  set<K extends "globe" | "locale" | "theme" | "criterion" | "units">(k: K, v: AtlasState[K]): Promise<void>;
+  set<K extends "globe" | "locale" | "theme" | "criterion" | "units" | "mapFilters">(k: K, v: AtlasState[K]): Promise<void>;
   toggleLayer(k: keyof LayerToggles): void;
   pushRecent(q: string): void;
   /** mutations: persist then reload (single source of truth is IndexedDB) */
@@ -105,6 +110,11 @@ export const useAtlas = create<AtlasState>((set, get) => ({
   requestFit: () => set({ fitTick: get().fitTick + 1 }),
   globe: false,
   layers: { countries: true, flags: true, cities: true, mine: true, heat: false },
+  mapFilters: [],
+  passportStyles: {},
+  async saveStampStyle(iso2, style) {
+    set({ passportStyles: await repo.saveStampStyle(iso2, style) });
+  },
   locale: "es",
   theme: "dark",
   criterion: "un195",
@@ -121,6 +131,9 @@ export const useAtlas = create<AtlasState>((set, get) => ({
       const patch: Partial<AtlasState> = { places, visits, trips, media, hydrated: true, camera: (s.camera as Camera) ?? null };
       for (const k of SETTINGS) if (s[k] !== undefined) (patch as Record<string, unknown>)[k] = s[k];
       patch.layers = { ...get().layers, ...((s.layers as Partial<LayerToggles>) ?? {}) }; // older saves lack newer toggles
+      patch.mapFilters = readMapFilters(s.mapFilters);
+      const stampStyles = passportStylesSchema.safeParse(s[PASSPORT_STYLES_SETTING]);
+      if (stampStyles.success) patch.passportStyles = stampStyles.data;
       patch.welcomeDismissed = s.welcomeDismissed === true;
       if (s.locale === undefined && typeof navigator !== "undefined" && /^en\b/i.test(navigator.language)) patch.locale = "en"; // first run: follow the browser
       set(patch);
@@ -258,6 +271,7 @@ export const useAtlas = create<AtlasState>((set, get) => ({
   },
   async restore(json) {
     const r = await repo.restoreBackup(json);
+    set({ passportStyles: await repo.loadStampStyles() });
     await get().reload();
     return r;
   },

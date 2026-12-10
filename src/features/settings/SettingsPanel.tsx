@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
+import Link from "next/link";
 import { Download, FileSpreadsheet, Upload, WifiOff } from "lucide-react";
 import { preloadAtlasViews } from "@/components/atlasViews";
 import { prepareOfflineAtlas, useConnection, useOfflineAtlas } from "@/lib/offlineAtlas";
@@ -119,6 +120,7 @@ export function SettingsPanel() {
       <section aria-labelledby="about-h" className="space-y-1 text-xs text-[color:var(--muted)]">
         <h3 id="about-h" className="text-sm font-semibold text-[color:var(--fg)]">{t("about")} · v{process.env.NEXT_PUBLIC_APP_VERSION}</h3>
         <p>{t("aboutText")}</p>
+        {connection && <Link href="/acerca" className="inline-flex min-h-11 items-center font-semibold text-[color:var(--accent)] underline">{t("aboutLink")}</Link>}
         <p>{t("credits")}</p>
       </section>
     </div>

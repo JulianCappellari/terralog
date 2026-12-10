@@ -29,4 +29,12 @@ describe("passport", () => {
     expect(svg).toContain("NO OFICIALES");
     expect(svg).not.toContain('A"B');
   });
+  it("uses each country's custom ink, border and escaped caption in the export", () => {
+    const p = city("Madrid", "ES");
+    const entries = passportEntries([p], [makeVisit({ placeId: p.id })], COUNTRY_BY_ISO, () => false);
+    const svg = passportSvg(entries, "TERRALOG", "es", { ES: { ink: "brick", shape: "octagon", motif: "mountain", caption: "Ruta <Norte> & sur" } });
+    expect(svg).toContain("#963e31");
+    expect(svg).toContain("Ruta &lt;Norte&gt; &amp; sur");
+    expect(svg).toContain("M-27-56H27");
+  });
 });

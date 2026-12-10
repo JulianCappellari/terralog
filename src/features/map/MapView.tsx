@@ -1,11 +1,14 @@
 "use client";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Map as MapGL, Marker, setWorkerUrl, type GeoJSONSource, type Map as MLMap, type StyleSpecification } from "maplibre-gl";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Map as MapGL, Marker, setWorkerUrl, type GeoJSONSource, type Map as MLMap, type Point, type StyleSpecification } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useTranslations } from "next-intl";
+import { toast } from "sonner";
+import { useShallow } from "zustand/react/shallow";
 import { useAtlas } from "@/store/atlas";
 import { COUNTRIES, COUNTRY_BY_ISO } from "@/domain/geo/reference";
-import { countryDisplayStates, countsAsHistorical, placeStates, primaryState } from "@/domain/rules/stats";
+import { countsAsHistorical } from "@/domain/rules/stats";
+import { mapStatuses, projectMapFilters } from "@/domain/geo/mapFilters";
 import { createFlagPainter } from "./flagFill";
 import { PALETTES, STATE_ORDER } from "./theme";
 import { MapControls } from "./MapControls";
@@ -20,13 +23,23 @@ setWorkerUrl("/vendor/maplibre/maplibre-gl-worker.mjs");
 const SRC_COUNTRIES = "countries";
 const SRC_REF = "ref-cities";
 const SRC_MINE = "my-places";
-const SRC_SEL = "selected";
 const SRC_HEAT = "heat";
 const SRC_ROUTE = "trip-route";
 const SRC_PROG = "trip-progress";
 const SRC_HEAD = "trip-head";
 const EMPTY = { type: "FeatureCollection" as const, features: [] };
 const MAPTILER_KEY = process.env.NEXT_PUBLIC_MAPTILER_KEY;
+const DOM_PIN_LIMIT = 48;
+
+function mapIndicator(map: MLMap, point: LngLat, kind: "selection" | "location") {
+  const element = document.createElement("div");
+  element.className = `tl-${kind}`;
+  element.setAttribute("aria-hidden", "true");
+  const dot = document.createElement("span");
+  dot.className = `tl-${kind}-dot`;
+  element.appendChild(dot);
+  return new Marker({ element, subpixelPositioning: true }).setLngLat(point).addTo(map);
+}
 
 function baseStyle(theme: "dark" | "light", remote: boolean): StyleSpecification | string {
   const p = PALETTES[theme];
@@ -59,13 +72,22 @@ export default function MapView({ preview }: { preview: boolean }) {
   const remote = useConnection() && !!MAPTILER_KEY;
   const el = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MLMap | null>(null);
-  const painter = useRef(createFlagPainter());
+  const [painter] = useState(createFlagPainter);
   const pins = useRef(new Map<string, Marker>());
   const tipRef = useRef<HTMLDivElement>(null);
   const [failed, setFailed] = useState(false);
   const [ready, setReady] = useState(false);
+  const [locating, setLocating] = useState(false);
+  const locationPin = useRef<Marker | null>(null);
 
-  const { places, visits, cities, theme, globe, layers, focus, target, trips, activeTripId, playback, panel, fitTick, hydrated } = useAtlas();
+  const { places, visits, cities, theme, globe, layers, mapFilters, focus, target, trips, activeTripId, playback, panel, fitTick, hydrated } = useAtlas(useShallow((s) => ({
+    places: s.places, visits: s.visits, cities: s.cities, theme: s.theme, globe: s.globe, layers: s.layers,
+    mapFilters: s.mapFilters, focus: s.focus, target: s.target, trips: s.trips, activeTripId: s.activeTripId,
+    playback: s.playback, panel: s.panel, fitTick: s.fitTick, hydrated: s.hydrated,
+  })));
+  const filtering = mapFilters.length > 0;
+  const statuses = useMemo(() => mapStatuses(places, visits, trips), [places, visits, trips]);
+  const { countries: countryStates, visiblePlaces } = useMemo(() => projectMapFilters(places, statuses, mapFilters), [places, statuses, mapFilters]);
   const didFit = useRef(false);
   const activeTrip = panel === "trips" ? trips.find((x) => x.id === activeTripId) ?? null : null;
   const { legs, coords } = useTripGeometry(activeTrip);
@@ -76,44 +98,46 @@ export default function MapView({ preview }: { preview: boolean }) {
   // Expense/status changes have no effect on which points the camera should frame.
   const tripFrame = JSON.stringify(tripPoints);
   const ownPoints = useMemo(() => places.flatMap((place) => {
+    if (!visiblePlaces.has(place.entityId)) return [];
     const point = coordsOfPlace(place);
     return point ? [point] : [];
-  }), [places]);
+  }), [places, visiblePlaces]);
   const routeGeo = useMemo(() => ({ type: "FeatureCollection" as const, features: legs.flatMap((l) => pathAt([l], 1).drawn.map((c) => ({ type: "Feature" as const, properties: { mode: l.mode }, geometry: { type: "LineString" as const, coordinates: c } }))) }), [legs]);
   const progGeo = useMemo(() => { const { drawn, head } = pathAt(legs, playback.t); return { prog: { type: "FeatureCollection" as const, features: drawn.map((c) => ({ type: "Feature" as const, properties: {}, geometry: { type: "LineString" as const, coordinates: c } })) }, head: { type: "FeatureCollection" as const, features: head ? [{ type: "Feature" as const, properties: {}, geometry: { type: "Point" as const, coordinates: head } }] : [] } }; }, [legs, playback.t]);
 
-  const countryStates = useMemo(() => countryDisplayStates(places, visits), [places, visits]);
   const cityGeo = useMemo(() => ({
     type: "FeatureCollection" as const,
     features: cities.map((c) => ({ type: "Feature" as const, properties: { id: c.id, n: c.name, pop: c.population, cap: c.isCapital ? 1 : 0 }, geometry: { type: "Point" as const, coordinates: [c.lng, c.lat] } })),
   }), [cities]);
   const mineGeo = useMemo(() => {
     const features = places.flatMap((p) => {
+      const st = visiblePlaces.get(p.entityId);
+      if (!st) return [];
       const country = p.countryIso2 ? COUNTRY_BY_ISO.get(p.countryIso2) : undefined;
-      const coords: [number, number] | null = p.kind === "country" ? null : p.lng !== null && p.lat !== null ? [p.lng, p.lat] : country?.centroid ?? null;
+      const coords = coordsOfPlace(p) ?? country?.centroid;
       if (!coords) return [];
-      const st = primaryState(placeStates(p, visits)) ?? "none";
-      return [{ type: "Feature" as const, properties: { id: p.entityId, n: p.name, s: st }, geometry: { type: "Point" as const, coordinates: coords } }];
+      return [{ type: "Feature" as const, properties: { id: p.entityId, n: p.name, s: st, saved: !!p.manualSaved }, geometry: { type: "Point" as const, coordinates: coords } }];
     });
     return { type: "FeatureCollection" as const, features };
-  }, [places, visits]);
+  }, [places, visiblePlaces]);
+  const domPins = mineGeo.features.length <= DOM_PIN_LIMIT;
 
   const heatGeo = useMemo(() => {
     const n = new Map<string, number>();
     for (const v of visits) if (countsAsHistorical(v)) n.set(v.placeId, (n.get(v.placeId) ?? 0) + 1);
-    const features = places.flatMap((p) => (p.lat !== null && p.lng !== null && n.has(p.id) ? [{ type: "Feature" as const, properties: { w: n.get(p.id) }, geometry: { type: "Point" as const, coordinates: [p.lng, p.lat] } }] : []));
+    const features = places.flatMap((p) => (visiblePlaces.has(p.entityId) && p.lat !== null && p.lng !== null && n.has(p.id) ? [{ type: "Feature" as const, properties: { w: n.get(p.id) }, geometry: { type: "Point" as const, coordinates: [p.lng, p.lat] } }] : []));
     return { type: "FeatureCollection" as const, features };
-  }, [places, visits]);
+  }, [places, visits, visiblePlaces]);
 
-  const selGeo = useMemo(() => {
-    const country = target?.countryIso2 ? COUNTRY_BY_ISO.get(target.countryIso2) : undefined;
-    const c: [number, number] | null = target ? (target.lng !== null && target.lat !== null ? [target.lng, target.lat] : target.kind === "country" ? country?.centroid ?? null : null) : null;
-    return { type: "FeatureCollection" as const, features: c ? [{ type: "Feature" as const, properties: {}, geometry: { type: "Point" as const, coordinates: c } }] : [] };
+  const selection = useMemo((): LngLat | null => {
+    if (!target) return null;
+    if (target.lng !== null && target.lat !== null) return [target.lng, target.lat];
+    return target.countryIso2 ? COUNTRY_BY_ISO.get(target.countryIso2)?.centroid ?? null : null;
   }, [target]);
 
   // latest data for style.load re-application without re-creating the map
-  const latest = useRef({ countryStates, cityGeo, mineGeo, selGeo, heatGeo, routeGeo, progGeo, layers, theme, remote });
-  latest.current = { countryStates, cityGeo, mineGeo, selGeo, heatGeo, routeGeo: activeTrip ? routeGeo : EMPTY, progGeo: activeTrip ? progGeo : { prog: EMPTY, head: EMPTY }, layers, theme, remote };
+  const latest = useRef({ countryStates, visiblePlaces, filtering, ownPoints, cityGeo, mineGeo, domPins, heatGeo, routeGeo, progGeo, layers, theme, remote });
+  latest.current = { countryStates, visiblePlaces, filtering, ownPoints, cityGeo, mineGeo, domPins, heatGeo, routeGeo: activeTrip ? routeGeo : EMPTY, progGeo: activeTrip ? progGeo : { prog: EMPTY, head: EMPTY }, layers, theme, remote };
 
   function installOverlays(map: MLMap) {
     const { theme: th } = latest.current;
@@ -157,12 +181,8 @@ export default function MapView({ preview }: { preview: boolean }) {
       mine.push("#e2e8f0");
       map.addLayer({
         id: "my-places", type: "circle", source: SRC_MINE,
-        paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 1, 4, 8, 7, 12, 9], "circle-color": mine as never, "circle-opacity": 0, "circle-stroke-opacity": 0, "circle-stroke-width": 0 },
+        paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 1, 4, 8, 7, 12, 9], "circle-color": mine as never, "circle-opacity": 0, "circle-stroke-opacity": 0, "circle-stroke-width": 1.5, "circle-stroke-color": "#f8fafc" },
       });
-    }
-    if (!map.getSource(SRC_SEL)) map.addSource(SRC_SEL, { type: "geojson", data: latest.current.selGeo });
-    if (!map.getLayer("selected")) {
-      map.addLayer({ id: "selected", type: "circle", source: SRC_SEL, paint: { "circle-radius": 14, "circle-color": "#10b981", "circle-opacity": 0.12, "circle-stroke-width": 2.5, "circle-stroke-color": "#34d399" } });
     }
     if (!map.getSource(SRC_ROUTE)) map.addSource(SRC_ROUTE, { type: "geojson", data: latest.current.routeGeo });
     if (!map.getSource(SRC_PROG)) map.addSource(SRC_PROG, { type: "geojson", data: latest.current.progGeo.prog });
@@ -175,22 +195,36 @@ export default function MapView({ preview }: { preview: boolean }) {
     }
     applyVisibility(map);
     applyStates(map);
-    painter.current.reset(); // a new style drops every layer: repaint the flags
+    painter.reset(); // a new style drops every layer: repaint the flags
     syncFlags(map);
   }
 
   /** Visited / resident countries get their flag stretched over their shape; planned or wishlist stay as plain colour. */
-  function syncFlags(map: MLMap) {
+  const syncFlags = useCallback((map: MLMap) => {
     const { countryStates: st, layers: l } = latest.current;
     const isos = new Set(Object.entries(st).filter(([, v]) => v === "visited" || v === "residenceCurrent" || v === "residenceFormer").map(([k]) => k));
-    void painter.current.sync(map, isos, l.flags && l.countries).catch(() => undefined);
+    void painter.sync(map, isos, l.flags && l.countries).catch(() => undefined);
+  }, [painter]);
+
+  function applyPinDensity(map: MLMap) {
+    if (!map.getLayer("my-places")) return;
+    const opacity = latest.current.domPins ? 0 : 0.9;
+    map.setPaintProperty("my-places", "circle-opacity", opacity);
+    map.setPaintProperty("my-places", "circle-stroke-opacity", opacity);
   }
 
   function applyVisibility(map: MLMap) {
-    const l = latest.current.layers;
+    const { layers: l, filtering, remote } = latest.current;
     const vis = (on: boolean) => (on ? "visible" : "none");
-    if (map.getLayer("countries-fill")) { map.setLayoutProperty("countries-fill", "visibility", vis(l.countries)); map.setLayoutProperty("countries-line", "visibility", vis(l.countries)); }
-    if (map.getLayer("ref-cities")) map.setLayoutProperty("ref-cities", "visibility", vis(l.cities));
+    if (map.getLayer("countries-fill")) {
+      map.setLayoutProperty("countries-fill", "visibility", vis(l.countries));
+      map.setLayoutProperty("countries-line", "visibility", vis(l.countries));
+      const opacity = remote ? 0.55 : 1;
+      map.setPaintProperty("countries-fill", "fill-opacity", filtering
+        ? ["case", ["==", ["feature-state", "s"], "none"], opacity * 0.45, opacity]
+        : opacity);
+    }
+    if (map.getLayer("ref-cities")) map.setLayoutProperty("ref-cities", "visibility", vis(l.cities && !filtering));
     if (map.getLayer("my-places")) map.setLayoutProperty("my-places", "visibility", vis(l.mine));
     if (map.getLayer("heat")) map.setLayoutProperty("heat", "visibility", vis(l.heat));
   }
@@ -201,10 +235,21 @@ export default function MapView({ preview }: { preview: boolean }) {
     for (const c of COUNTRIES) map.setFeatureState({ source: SRC_COUNTRIES, id: c.iso2 }, { s: st[c.iso2] ?? "none" });
   }
 
+  function mapHit(map: MLMap, point: Point) {
+    const { filtering, countryStates, visiblePlaces } = latest.current;
+    const layers = ["my-places", "ref-cities", "countries-fill"].filter((layer) => map.getLayer(layer));
+    return map.queryRenderedFeatures(point, { layers }).find((feature) => {
+      if (!filtering) return true;
+      if (feature.layer.id === "countries-fill") return !!countryStates[String(feature.properties?.iso2)];
+      return feature.layer.id === "my-places" && visiblePlaces.has(String(feature.properties?.id));
+    });
+  }
+
   // init once
   useEffect(() => {
     if (!el.current) return;
     const cam = useAtlas.getState().camera;
+    const touch = window.matchMedia("(pointer: coarse)").matches;
     let map: MLMap;
     try {
       map = new MapGL({
@@ -217,31 +262,36 @@ export default function MapView({ preview }: { preview: boolean }) {
         minZoom: 0.6,
         maxZoom: 18,
         attributionControl: { compact: true, customAttribution: "Natural Earth · GeoNames" },
-        canvasContextAttributes: { antialias: true },
+        pixelRatio: touch ? Math.min(window.devicePixelRatio, 1.5) : undefined,
+        canvasContextAttributes: { antialias: !touch },
+        touchPitch: !touch,
+        clickTolerance: touch ? 6 : 3,
       });
     } catch {
       queueMicrotask(() => setFailed(true));
       return;
     }
     mapRef.current = map;
+    if (touch) map.touchZoomRotate.disableRotation();
     if (process.env.NODE_ENV !== "production") (window as unknown as { __terralogMap?: MLMap }).__terralogMap = map; // test/debug hook
     map.on("error", (e) => console.warn("[map]", e.error?.message ?? e));
     map.on("style.load", () => {
       map.setProjection({ type: useAtlas.getState().globe ? "globe" : "mercator" });
       installOverlays(map);
+      applyPinDensity(map);
       setReady(true);
     });
     let timer: ReturnType<typeof setTimeout>;
-    map.on("moveend", () => {
+    map.on("moveend", (event) => {
       clearTimeout(timer);
+      if ("atlasLocation" in event) return;
       timer = setTimeout(() => {
         const c = map.getCenter();
         useAtlas.getState().setCamera({ lng: c.lng, lat: c.lat, zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch() });
       }, 400);
     });
     map.on("click", (e) => {
-      const hits = map.queryRenderedFeatures(e.point, { layers: ["my-places", "ref-cities", "countries-fill"].filter((l) => map.getLayer(l)) });
-      const h = hits[0];
+      const h = mapHit(map, e.point);
       if (!h) return;
       const s = useAtlas.getState();
       if (h.layer.id === "countries-fill") {
@@ -255,12 +305,11 @@ export default function MapView({ preview }: { preview: boolean }) {
         if (city) s.select({ entityId: city.id, kind: "city", name: city.name, countryIso2: city.iso2, lat: city.lat, lng: city.lng, isCapital: city.isCapital });
       }
     });
-    map.on("mousemove", (e) => {
-      const f = map.queryRenderedFeatures(e.point, { layers: ["my-places", "ref-cities", "countries-fill"].filter((l) => map.getLayer(l)) });
-      map.getCanvas().style.cursor = f.length ? "pointer" : "";
+    if (!touch) map.on("mousemove", (e) => {
+      const h = mapHit(map, e.point);
+      map.getCanvas().style.cursor = h ? "pointer" : "";
       const tip = tipRef.current;
       if (!tip) return;
-      const h = f[0];
       const name = !h ? "" : h.layer.id === "countries-fill" ? COUNTRY_BY_ISO.get(String(h.properties?.iso2))?.name[useAtlas.getState().locale] ?? "" : String(h.properties?.n ?? "");
       if (!name) { tip.style.display = "none"; return; }
       tip.textContent = name;
@@ -270,6 +319,8 @@ export default function MapView({ preview }: { preview: boolean }) {
     map.on("mouseout", () => { if (tipRef.current) tipRef.current.style.display = "none"; });
     return () => {
       clearTimeout(timer);
+      locationPin.current?.remove();
+      locationPin.current = null;
       map.remove();
       mapRef.current = null;
     };
@@ -287,10 +338,11 @@ export default function MapView({ preview }: { preview: boolean }) {
     if (!map || !ready) return;
     (map.getSource(SRC_MINE) as GeoJSONSource | undefined)?.setData(mineGeo);
     (map.getSource(SRC_HEAT) as GeoJSONSource | undefined)?.setData(heatGeo);
+    applyPinDensity(map);
     applyStates(map);
-     
+
     syncFlags(map);
-  }, [mineGeo, heatGeo, countryStates, ready]);
+  }, [mineGeo, heatGeo, countryStates, ready, syncFlags]);
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !ready) return;
@@ -298,11 +350,6 @@ export default function MapView({ preview }: { preview: boolean }) {
     (map.getSource(SRC_PROG) as GeoJSONSource | undefined)?.setData(activeTrip ? progGeo.prog : EMPTY);
     (map.getSource(SRC_HEAD) as GeoJSONSource | undefined)?.setData(activeTrip ? progGeo.head : EMPTY);
   }, [routeGeo, progGeo, activeTrip, ready]);
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map || !ready) return;
-    (map.getSource(SRC_SEL) as GeoJSONSource | undefined)?.setData(selGeo);
-  }, [selGeo, ready]);
   // Map pins with the city name. DOM markers: the offline base style has no glyphs for symbol labels.
   useEffect(() => {
     const map = mapRef.current;
@@ -317,7 +364,7 @@ export default function MapView({ preview }: { preview: boolean }) {
     const map = mapRef.current;
     if (!map || !ready) return;
     const live = pins.current;
-    const want = new Map(mineGeo.features.filter((f) => layers.mine && f.properties.s !== "none").map((f) => [f.properties.id, f]));
+    const want = new Map(mineGeo.features.filter((f) => domPins && layers.mine && (f.properties.s !== "none" || f.properties.saved)).map((f) => [f.properties.id, f]));
     for (const [id, m] of [...live]) if (!want.has(id)) { m.remove(); live.delete(id); }
     const palette = PALETTES[theme].state;
     for (const [id, f] of want) {
@@ -336,34 +383,19 @@ export default function MapView({ preview }: { preview: boolean }) {
       });
       live.set(id, new Marker({ element: el, anchor: "bottom" }).setLngLat(f.geometry.coordinates as [number, number]).addTo(map));
     }
-  }, [mineGeo, layers.mine, theme, ready]);
+  }, [mineGeo, domPins, layers.mine, theme, ready]);
   useEffect(() => () => { for (const m of pins.current.values()) m.remove(); pins.current.clear(); }, []);
-  // Sonar-style ping on the selected place (skipped with prefers-reduced-motion).
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !ready || !selGeo.features.length) return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    let raf = 0;
-    const t0 = performance.now();
-    const tick = (now: number) => {
-      const elapsed = Math.max(0, now - t0);
-      const complete = elapsed >= 3600;
-      const k = complete ? 0 : (elapsed % 1800) / 1800;
-      if (map.getLayer("selected")) {
-        map.setPaintProperty("selected", "circle-radius", 10 + k * 22);
-        map.setPaintProperty("selected", "circle-opacity", 0.22 * (1 - k));
-        map.setPaintProperty("selected", "circle-stroke-opacity", 1 - k);
-      }
-      if (!complete) raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [selGeo, ready]);
+    if (!map || !ready || !selection || panel !== "place") return;
+    const marker = mapIndicator(map, selection, "selection");
+    return () => { marker.remove(); };
+  }, [selection, panel, ready]);
   useEffect(() => {
     const map = mapRef.current;
     if (map && ready) { applyVisibility(map); syncFlags(map); }
-     
-  }, [layers, ready]);
+    if (tipRef.current) tipRef.current.style.display = "none";
+  }, [layers, filtering, ready, syncFlags]);
   useEffect(() => {
     const map = mapRef.current;
     const type = globe ? "globe" : "mercator";
@@ -391,13 +423,7 @@ export default function MapView({ preview }: { preview: boolean }) {
     else if (!useAtlas.getState().focus) framePoints(map, ownPoints, 0);
   }, [ready, hydrated, ownPoints]);
   useEffect(() => {
-    if (mapRef.current && fitTick > 0) {
-      const points = useAtlas.getState().places.flatMap((place) => {
-        const point = coordsOfPlace(place);
-        return point ? [point] : [];
-      });
-      framePoints(mapRef.current, points, 650);
-    }
+    if (mapRef.current && fitTick > 0) framePoints(mapRef.current, latest.current.ownPoints, 650);
   }, [fitTick]);
   // fly requests
   useEffect(() => {
@@ -408,12 +434,35 @@ export default function MapView({ preview }: { preview: boolean }) {
     if (reduceMotion()) map.jumpTo(opts); else map.flyTo({ ...opts, duration: 800 });
   }, [focus]);
 
+  function locateMe() {
+    const map = mapRef.current;
+    if (!map || locating) return;
+    if (!navigator.geolocation) { toast.error(t("locationError")); return; }
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(({ coords }) => {
+      if (mapRef.current !== map) return;
+      setLocating(false);
+      const point: LngLat = [coords.longitude, coords.latitude];
+      locationPin.current?.remove();
+      locationPin.current = mapIndicator(map, point, "location");
+      map.easeTo({ center: point, zoom: Math.max(9, map.getZoom()), duration: reduceMotion() ? 0 : 400 }, { atlasLocation: true });
+    }, (error) => {
+      if (mapRef.current !== map) return;
+      setLocating(false);
+      toast.error(t(error.code === 1 ? "locationDenied" : "locationError"));
+    }, { timeout: 10_000, maximumAge: 30_000 });
+  }
+
   return (
     <div className="absolute inset-0" role="application" aria-label={t("locate")}>
       <div ref={el} className="h-full w-full" data-testid="map" />
       {/* hover name (mouse only; touch users get the name from the side panel on tap) */}
       <div ref={tipRef} aria-hidden className="pointer-events-none absolute left-0 top-0 z-10 hidden max-w-56 truncate rounded-lg border border-[color:var(--line)] bg-[color:var(--panel-solid)] px-2 py-1 text-xs shadow-lg" />
       {!failed && <MapControls
+        hasPlaces={ownPoints.length > 0}
+        locating={locating}
+        onLocate={locateMe}
+        filtersEmpty={hydrated && filtering && visiblePlaces.size === 0}
         onZoom={(d) => mapRef.current?.zoomTo(mapRef.current.getZoom() + d, { duration: reduceMotion() ? 0 : 200 })}
         onNorth={() => mapRef.current?.easeTo({ bearing: 0, pitch: 0, duration: reduceMotion() ? 0 : 250 })}
         onWorld={() => mapRef.current?.easeTo({ center: [10, 25], zoom: 1.4, bearing: 0, pitch: 0, duration: reduceMotion() ? 0 : 350 })}

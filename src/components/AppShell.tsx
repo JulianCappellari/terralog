@@ -3,7 +3,7 @@ import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Toaster } from "sonner";
-import { X, BarChart3, BookMarked, CalendarDays, Camera, ChevronRight, Compass, Ellipsis, Keyboard, List, Map as MapIcon, Route, Settings, WifiOff } from "lucide-react";
+import { X, BarChart3, BookMarked, CalendarDays, Camera, ChevronRight, Ellipsis, Keyboard, List, Map as MapIcon, Route, Settings, WifiOff } from "lucide-react";
 import { useAtlas, type Panel } from "@/store/atlas";
 import { Welcome } from "@/features/onboarding/Welcome";
 import { SearchBox } from "@/features/search/SearchBox";
@@ -11,6 +11,7 @@ import { PlacePanel } from "@/features/place/PlacePanel";
 import { cn } from "@/lib/cn";
 import { useMobileKeyboard } from "./useMobileKeyboard";
 import { atlasViews, preloadAtlasViews } from "./atlasViews";
+import { BrandMark } from "./BrandMark";
 import { prepareOfflineAtlas, useConnection } from "@/lib/offlineAtlas";
 
 const StatsPanel = dynamic(atlasViews.StatsPanel, { ssr: false });
@@ -108,7 +109,7 @@ export function AppShell() {
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded-lg focus:bg-[color:var(--panel-solid)] focus:px-3 focus:py-2">{t("common.skip")}</a>
 
       <nav aria-label={t("nav.primary")} className="atlas-desktop-nav z-20 hidden w-24 shrink-0 flex-col items-center gap-1 overflow-y-auto border-r border-[color:var(--line)] bg-[color:var(--panel-solid)] py-3 md:flex">
-        <div className="mb-3 grid size-11 place-items-center rounded-2xl bg-gradient-to-br from-emerald-400 to-teal-600 text-[color:var(--on-accent)]" title={t("app.name")}><Compass className="size-6" /></div>
+        <div className="mb-3 grid size-11 place-items-center" title={t("app.name")}><BrandMark size={44} /></div>
         {NAV.map(({ id, key, icon: Icon }) => {
           const active = id === "none" ? !open || panel === "place" : panel === id;
           return (
@@ -124,7 +125,7 @@ export function AppShell() {
         <div className="atlas-map absolute inset-0">
           <MapView preview={compact} />
           <div className="atlas-map-search absolute left-3 right-3 top-3 z-20 flex items-center gap-2 md:right-auto">
-            <span className="atlas-map-brand grid size-11 shrink-0 place-items-center rounded-xl bg-[color:var(--panel-solid)] text-[color:var(--accent)] md:hidden" aria-hidden><Compass className="size-6" /></span>
+            <span className="atlas-map-brand grid size-11 shrink-0 place-items-center md:hidden" aria-hidden><BrandMark size={44} /></span>
             <SearchBox className="min-w-0 flex-1" />
           </div>
           <Welcome />

@@ -23,7 +23,7 @@ export function PlacePanel({ onEditVisit }: { onEditVisit(): void }) {
   const tg = useTranslations("gallery");
   const { target, places, visits, locale, media } = useAtlas();
   const { mark, addVisit, editVisit, removeVisit, select, setPanel, saveCustomPlace } = useAtlas.getState();
-  const [form, setForm] = useState<{ visit?: Visit } | null>(null);
+  const [form, setForm] = useState<{ visit?: Visit; today?: boolean } | null>(null);
   const [confirmId, setConfirmId] = useState<string | null>(null);
 
   const place = useMemo(() => places.find((p) => p.entityId === target?.entityId), [places, target]);
@@ -47,7 +47,7 @@ export function PlacePanel({ onEditVisit }: { onEditVisit(): void }) {
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div className="atlas-scroll h-full overflow-y-auto">
       <header className="atlas-place-header flex items-start gap-3 px-4 pb-3 pt-4">
         <div className="atlas-place-emblem grid size-12 shrink-0 place-items-center rounded-2xl bg-[color:var(--panel-hi)] text-sm font-semibold tracking-wider" aria-hidden>{country?.iso2 ?? "·"}</div>
         <div className="min-w-0 flex-1">
@@ -64,7 +64,7 @@ export function PlacePanel({ onEditVisit }: { onEditVisit(): void }) {
         <button aria-label={t("close")} onClick={close} className="grid size-9 shrink-0 place-items-center rounded-xl hover:bg-[color:var(--panel-hi)] max-md:size-11"><X className="size-5" /></button>
       </header>
 
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overflow-x-hidden px-4 pb-4">
+      <div className="min-w-0 space-y-4 px-4 pb-4">
         {target.kind === "country" && country?.capital && (
           <dl className="grid grid-cols-2 gap-2 text-sm">
             <div className="rounded-xl bg-[color:var(--panel-hi)] p-3"><dt className="text-xs text-[color:var(--muted)]">{t("capital")}</dt><dd className="font-medium">{country.capital.name}</dd></div>
@@ -94,11 +94,16 @@ export function PlacePanel({ onEditVisit }: { onEditVisit(): void }) {
         {place?.wishlist && <WishEditor key={place.id} place={place} />}
 
         <section aria-labelledby="visits-h">
-          <div className="mb-2 flex items-center justify-between">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
             <h3 id="visits-h" className="text-sm font-semibold">{t("visits")} {mine.length > 0 && <span className="text-[color:var(--muted)]">· {mine.filter(countsAsHistorical).length}</span>}</h3>
-            {!form && <button disabled={needsName} onClick={() => { setForm({}); onEditVisit(); }} className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[color:var(--accent)] px-3 text-sm font-semibold text-[color:var(--on-accent)] hover:brightness-110 disabled:opacity-50"><Plus className="size-4" />{t("addVisit")}</button>}
+            {!form && (
+              <div className="flex flex-wrap gap-2">
+                <button disabled={needsName} onClick={() => { setForm({ today: true }); onEditVisit(); }} className="min-h-9 rounded-lg border border-[color:var(--line)] px-3 text-sm font-medium hover:bg-[color:var(--panel-hi)]">{t("visitToday")}</button>
+                <button disabled={needsName} onClick={() => { setForm({}); onEditVisit(); }} className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-[color:var(--accent)] px-3 text-sm font-semibold text-[color:var(--on-accent)] hover:brightness-110 disabled:opacity-50"><Plus className="size-4" aria-hidden />{t("addVisit")}</button>
+              </div>
+            )}
           </div>
-          {form && <VisitForm initial={form.visit} onSubmit={save} onCancel={() => setForm(null)} />}
+          {form && <VisitForm key={form.visit?.id ?? "new"} initial={form.visit} today={form.today} onSubmit={save} onCancel={() => setForm(null)} />}
           {!form && mine.length === 0 && <p className="rounded-xl border border-dashed border-[color:var(--line)] p-4 text-sm text-[color:var(--muted)]">{t("noVisits")}</p>}
           <ul className="space-y-2">
             {mine.map((v) => (

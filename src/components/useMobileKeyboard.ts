@@ -13,8 +13,12 @@ export function useMobileKeyboard(shellRef: RefObject<HTMLDivElement | null>) {
     let frame = 0;
     let fullHeight = window.innerHeight;
     let layoutWidth = window.innerWidth;
+    let lastField: Element | null = null;
+    let lastHeight = 0;
+    let lastWidth = 0;
 
     function clear() {
+      lastField = null;
       shell!.removeAttribute("data-keyboard");
       shell!.style.removeProperty("--atlas-visible-height");
       shell!.style.removeProperty("--atlas-visible-top");
@@ -37,6 +41,12 @@ export function useMobileKeyboard(shellRef: RefObject<HTMLDivElement | null>) {
       shell!.style.setProperty("--atlas-visible-height", `${viewport!.height}px`);
       shell!.style.setProperty("--atlas-visible-top", `${Math.max(0, viewport!.offsetTop)}px`);
 
+      // Reposition a focused control when the keyboard changes size or the user changes
+      // fields. Visual viewport panning alone must not undo a deliberate scroll.
+      if (lastField === field && lastHeight === viewport!.height && lastWidth === layoutWidth) return;
+      lastField = field;
+      lastHeight = viewport!.height;
+      lastWidth = layoutWidth;
       const scroller = field.closest<HTMLElement>('.atlas-panel [class*="overflow-y-auto"]');
       if (!scroller) return;
       const fieldRect = field.getBoundingClientRect();

@@ -18,3 +18,9 @@ T-010: audit pass DONE (uncommitted after 187a314). Antimeridian geodata fix, ba
 | T-011 | 2026-12-10 ART | Codex | P-20261210-002 | DONE | Mobile shell, features, domain/repository, exchange, service worker, docs/tests | 107 unit, 34 browser, 3 production, build, typecheck, lint, geodata and pnpm audit PASS | [Session](../sessions/2026-12/20261210-T-011.md) |
 
 | T-012 | 2026-12-10 ART | Codex | P-20261210-003 | PARTIAL, physical iOS pending | Mobile viewport and sheet, offline controls and service worker, WebKit coverage | 107 unit, 34 Edge, 3 Edge production, 3 WebKit iPhone, lint/typecheck/build PASS | [Session](../sessions/2026-12/20261210-T-012.md) |
+
+| T-014 | 2026-12-10 ART | Codex | P-20261210-005 | DONE | Map status control, domain projection, store persistence, tests and docs | 110 unit, 35 Edge first pass and 4 mobile final, 3 WebKit iPhone, 3 Edge production, build/lint/typecheck PASS | [Session](../sessions/2026-12/20261210-T-014.md) |
+
+| T-015 | 2026-12-10 ART | Codex | P-20261210-006 | DONE | Mobile gesture and panel behavior, pins and GPS, passport editor and backup, brand, SEO, tests and docs | 112 unit, 37 Edge, 3 Edge production, 3 WebKit iPhone, build/lint/typecheck PASS | [Session](../sessions/2026-12/20261210-T-015.md) |
+
+| T-016 | 2026-12-10 ART | Codex | P-20261210-007 | Release prepared | Verified T-014 and T-015 changes plus project memory | Prior local suites passed; publication evidence is the remote Git ref | [Session](../sessions/2026-12/20261210-T-016.md) |

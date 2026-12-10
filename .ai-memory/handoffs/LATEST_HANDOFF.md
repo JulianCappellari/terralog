@@ -1,9 +1,8 @@
 # Latest handoff
 
-- Updated 2026-12-10 ART. Codex to any repository collaborator. Task T-012, prompt P-20261210-003. Implementation verified in WebKit emulation and Edge. Physical iOS verification remains pending.
-- Git baseline before T-011 and T-012 was `c0082a4`. The user authorized committing both increments and pushing `master` to `origin`. Confirm publication in Git.
-- Mobile keyboard and sheet use [the visual viewport hook](../../src/components/useMobileKeyboard.ts), [the workspace](../../src/components/AppShell.tsx) and [global styles](../../src/app/globals.css). WebKit discarded the original viewport hint and lost a pre-hydration search in baseline runs. Searches now wait for hydration. The keyboard case includes a modeled resize, pan and rotation.
-- [Offline worker](../../public/sw.js) captures successful root navigation with its boot assets and tracks availability of the app views, local map and city index. [Offline control](../../src/lib/offlineAtlas.ts) exposes a status and a repair action in Settings. The offline test actively blocks an uncached request before checking the map and search.
-- PASS: `pnpm typecheck`, `pnpm lint`, `pnpm test` (107), `pnpm e2e` (34), `pnpm e2e:prod` (3, including cache repair), `pnpm e2e:iphone` (3 in production WebKit with iPhone 15 profile). `git diff --check` clean. Evidence in `test-results/iphone/` and [T-012 session](../sessions/2026-12/20261210-T-012.md).
-- NOT_RUN: physical iPhone/Safari, system software keyboard, installed iOS app lifecycle, Firefox, MapTiler with a real key, field metrics and live deployment. See [TESTING.md](../../TESTING.md#physical-iphone-check) for the device check.
-- Prior [T-011 audit](../sessions/2026-12/20261210-T-011.md) records the broader redesign and data fixes.
+- Updated 2026-12-10 ART by Codex. T-014 and T-015 are complete and included in the T-016 publication requested by P-20261210-007. See the [release record](../sessions/2026-12/20261210-T-016.md) for scope and verify the current revision against `origin/master`.
+- Place, trips and passport panels scroll natively on touch. The keyboard focus handler repositions fields when focus or viewport size changes. [MapView](../../src/features/map/MapView.tsx) caps touch rendering density, restores pins, and supports **Mi ubicación**. **Registrar hoy** prefills a visit date.
+- [PassportPanel](../../src/features/passport/PassportPanel.tsx) edits the style of each country's stamp. IndexedDB and optional backup styles preserve customization. SVG export includes the saved designs.
+- New compass-pin brand and installed-app assets. SEO exposes `/acerca`, structured data, sharing metadata, robots and sitemap. Set `NEXT_PUBLIC_SITE_URL` for a custom production origin. Vercel's production hostname is the fallback.
+- PASS: 112 Vitest, 37 Edge E2E, 3 Edge production, 3 WebKit with iPhone 15 profile, build, lint, typecheck and diff check. [T-015 session](../sessions/2026-12/20261210-T-015.md).
+- NOT_RUN: physical iPhone/Safari and public indexing. Mobile/offline history in [T-012](../sessions/2026-12/20261210-T-012.md). Map filters in [T-014](../sessions/2026-12/20261210-T-014.md).

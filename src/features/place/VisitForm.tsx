@@ -52,10 +52,14 @@ function DateFields({ label, value, onChange, disabled, idp }: { label: string; 
   );
 }
 
-export function VisitForm({ initial, onSubmit, onCancel }: { initial?: Visit; onSubmit(v: VisitValues): Promise<void>; onCancel(): void }) {
+export function VisitForm({ initial, today, onSubmit, onCancel }: { initial?: Visit; today?: boolean; onSubmit(v: VisitValues): Promise<void>; onCancel(): void }) {
   const t = useTranslations("visit");
   const [kind, setKind] = useState<VisitKind>(initial?.kind === "planned" ? "visit" : initial?.kind ?? "visit");
-  const [start, setStart] = useState(toDraft(initial?.start));
+  const [start, setStart] = useState(() => {
+    if (initial || !today) return toDraft(initial?.start);
+    const date = new Date();
+    return toDraft({ year: date.getFullYear(), month: date.getMonth() + 1, day: date.getDate() });
+  });
   const [end, setEnd] = useState(toDraft(initial?.end));
   const [ongoing, setOngoing] = useState(initial ? initial.kind === "residence" && initial.end === null : false);
   const [cancelled, setCancelled] = useState(initial?.status === "cancelled");

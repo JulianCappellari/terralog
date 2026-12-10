@@ -5,6 +5,7 @@ import { z } from "zod";
 import { tripSchema, type Trip } from "@/domain/trips/trips";
 import { dateParts, mediaSchema, type MediaMeta } from "@/domain/media/media";
 import { blobToDataUrl, dataUrlToBlob, isImageDataUrl } from "@/infrastructure/blob";
+import { PASSPORT_STYLES_SETTING, passportStylesSchema, stampStyleSchema, type StampStyle } from "@/domain/passport/stampStyle";
 
 export type NewVisitInputT = NewVisitInput;
 
@@ -205,14 +206,35 @@ export async function assignMediaToPlace(id: string, placeInput: NewPlaceInput):
   });
 }
 
+export async function loadStampStyles() {
+  const row = await getDb().settings.get(PASSPORT_STYLES_SETTING);
+  const parsed = passportStylesSchema.safeParse(row?.value);
+  return parsed.success ? parsed.data : {};
+}
+
+export async function saveStampStyle(iso2: string, style: StampStyle | null) {
+  if (!/^[A-Z]{2}$/.test(iso2)) throw new Error("invalid stamp country");
+  const db = getDb();
+  return db.transaction("rw", db.settings, async () => {
+    const styles = await loadStampStyles();
+    if (style) styles[iso2] = stampStyleSchema.parse(style);
+    else delete styles[iso2];
+    await db.settings.put({ key: PASSPORT_STYLES_SETTING, value: styles });
+    return styles;
+  });
+}
+
 export async function exportBackup(opts: { photos?: boolean } = {}): Promise<string> {
   const base = { app: "terralog", schema: 1, exportedAt: new Date().toISOString() };
-  if (!opts.photos) return JSON.stringify({ ...base, ...await loadAll() }, null, 2);
   const db = getDb();
-  const { data, metas, blobs } = await db.transaction("r", db.places, db.visits, db.trips, db.media, db.mediaData, async () => {
-    const [data, metas] = await Promise.all([loadAll(), db.media.toArray()]);
+  if (!opts.photos) {
+    const [data, passportStyles] = await db.transaction("r", db.places, db.visits, db.trips, db.settings, () => Promise.all([loadAll(), loadStampStyles()]));
+    return JSON.stringify({ ...base, ...data, passportStyles }, null, 2);
+  }
+  const { data, passportStyles, metas, blobs } = await db.transaction("r", [db.places, db.visits, db.trips, db.media, db.mediaData, db.settings], async () => {
+    const [data, passportStyles, metas] = await Promise.all([loadAll(), loadStampStyles(), db.media.toArray()]);
     const blobs = await db.mediaData.bulkGet(metas.map((m) => m.id));
-    return { data, metas, blobs };
+    return { data, passportStyles, metas, blobs };
   });
   const placeIds = new Set(data.places.map((p) => p.id));
   const tripIds = new Set(data.trips.map((t) => t.id));
@@ -228,7 +250,7 @@ export async function exportBackup(opts: { photos?: boolean } = {}): Promise<str
     if (meta.visitId && !visitIds.has(meta.visitId)) meta.visitId = null;
     media.push({ meta, thumb: await blobToDataUrl(thumb), full: await blobToDataUrl(full) });
   }
-  return JSON.stringify({ ...base, ...data, media }, null, 2);
+  return JSON.stringify({ ...base, ...data, passportStyles, media }, null, 2);
 }
 
 const backupMediaSchema = z.object({
@@ -242,6 +264,7 @@ const backupSchema = z.object({
   places: z.array(userPlaceSchema),
   visits: z.array(visitSchema),
   trips: z.array(tripSchema).default([]),
+  passportStyles: passportStylesSchema.optional(),
   /** present only in backups made with "include photos"; absent → local photos are kept (unlinked if their place is gone) */
   media: z.array(backupMediaSchema).optional(),
 });
@@ -261,7 +284,7 @@ export async function restoreBackup(json: string): Promise<{ places: number; vis
   try { raw = JSON.parse(json); } catch { throw new BackupError("json"); }
   const parsed = backupSchema.safeParse(raw);
   if (!parsed.success) throw new BackupError("schema", parsed.error.issues[0]?.message);
-  const { places, visits, trips, media } = parsed.data;
+  const { places, visits, trips, media, passportStyles } = parsed.data;
   const ids = new Set(places.map((p) => p.id));
   if (visits.some((v) => !ids.has(v.placeId))) throw new BackupError("orphanVisit");
   if (trips.some((t) => t.stops.some((st) => !ids.has(st.placeId)))) throw new BackupError("orphanTrip");
@@ -279,13 +302,14 @@ export async function restoreBackup(json: string): Promise<{ places: number; vis
     }
   });
   const db = getDb();
-  await db.transaction("rw", db.places, db.visits, db.trips, db.media, db.mediaData, async () => {
+  await db.transaction("rw", [db.places, db.visits, db.trips, db.media, db.mediaData, db.settings], async () => {
     await db.places.clear();
     await db.visits.clear();
     await db.trips.clear();
     await db.trips.bulkAdd(trips);
     await db.places.bulkAdd(places);
     await db.visits.bulkAdd(visits);
+    if (passportStyles) await db.settings.put({ key: PASSPORT_STYLES_SETTING, value: passportStyles });
     if (restored) {
       await db.media.clear();
       await db.mediaData.clear();

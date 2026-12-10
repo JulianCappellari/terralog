@@ -16,7 +16,7 @@ All records are validated with Zod (`src/domain/types.ts`, `trips.ts`, `media.ts
 - **Visit** — `placeId`, `kind` (visit/residence/transit/planned), `status` (completed/planned/cancelled), partial dates (`{year, month?, day?}`, validated against the real calendar incl. leap years), rating 1–5, notes. Only `completed` visits of kind visit/residence count as history.
 - **Trip** — ordered stops (`placeId`, transport, optional dates), status, `expenses[]` (amount, ISO currency, category). Routes between stops are *estimated* (great-circle), never stored.
 - **Media** — metadata + 360px thumbnail (in `media`), full image (in `mediaData`). EXIF is stripped on import; a GPS-derived suggestion (`exifLat/Lng`) is private and wiped on confirm/dismiss.
-- **Settings** — key/value: locale, theme, units, criterion, layers, camera, recents, `lastBackupAt`, `welcomeDismissed`.
+- **Settings** — key/value: locale, theme, units, criterion, layers, `mapFilters`, camera, recents, `lastBackupAt`, `welcomeDismissed`, and per-country `passportStyles`. Stamp styles are optional in JSON backups. Restoring an older backup preserves existing custom styles.
 
 ## Derived, never stored
 Countries, continents, cities, capitals, visit counts, achievements, analytics, recommendations and the map colouring are recomputed from places + visits (`domain/rules/stats.ts`), so editing or deleting a visit can never leave stale totals.

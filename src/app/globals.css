@@ -88,7 +88,12 @@ select option { background: var(--panel-solid); color: var(--fg); }
 .atlas-panel {
   scrollbar-color: var(--muted) transparent;
 }
-.atlas-panel [class*="overflow-y-auto"] { overscroll-behavior-y: contain; }
+.atlas-panel [class*="overflow-y-auto"],
+.atlas-scroll {
+  overscroll-behavior-y: contain;
+  touch-action: pan-y pinch-zoom;
+  -webkit-overflow-scrolling: touch;
+}
 .atlas-lightbox { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 .atlas-search-results {
   position: absolute;
@@ -118,7 +123,8 @@ select option { background: var(--panel-solid); color: var(--fg); }
   .atlas-map-brand { display: grid; }
   .atlas-workspace:not([data-panel="none"]) .atlas-map { right: 0; }
   .atlas-map-search { right: 0.75rem; width: auto; }
-  .atlas-map [data-map-controls] { top: 4.5rem; }
+  .atlas-map :is(.atlas-map-tools, .atlas-map-filters) { top: 4.5rem; }
+  .atlas-shell:has([data-sonner-toast][data-visible="true"][data-removed="false"]) .atlas-workspace[data-panel="none"] .atlas-map-filters { bottom: 4.5rem; }
   .atlas-panel { inset: auto 0 0; width: 100%; height: 100%; border: 0; border-radius: 0; }
   .atlas-sheet-toggle { display: flex; }
   .atlas-workspace[data-preview="true"] .atlas-panel {
@@ -161,6 +167,33 @@ select option { background: var(--panel-solid); color: var(--fg); }
 .maplibregl-ctrl-attrib { background: var(--panel) !important; color: var(--muted) !important; font-size: 10px; }
 .maplibregl-ctrl-attrib a { color: var(--muted) !important; }
 .maplibregl-ctrl-bottom-left, .maplibregl-ctrl-bottom-right { z-index: 5; }
+.tl-location, .tl-selection { pointer-events: none; }
+.tl-location-dot, .tl-selection-dot {
+  position: relative;
+  display: block;
+  width: 0.875rem;
+  height: 0.875rem;
+  border: 2px solid white;
+  border-radius: 50%;
+  background: #2563eb;
+  box-shadow: 0 1px 5px rgb(0 0 0 / 50%);
+}
+.tl-selection-dot { background: #059669; }
+.tl-selection-dot::before, .tl-location-dot::before {
+  position: absolute;
+  inset: -0.4rem;
+  content: "";
+  border: 2px solid #60a5fa;
+  border-radius: 50%;
+}
+.tl-selection-dot::before {
+  border-color: #34d399;
+  animation: atlas-location-pulse 850ms ease-out 2;
+}
+@keyframes atlas-location-pulse {
+  from { transform: scale(0.72); opacity: 1; }
+  to { transform: scale(1.65); opacity: 0.35; }
+}
 
 /* city pins + names on the map */
 .tl-pin { position: relative; display: block; cursor: pointer; line-height: 0; filter: drop-shadow(0 2px 3px rgba(0,0,0,.45)); }

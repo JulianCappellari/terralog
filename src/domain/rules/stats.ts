@@ -135,7 +135,7 @@ export function placeStates(place: UserPlace, visits: Visit[]): PlaceStates {
 export type StateKey = keyof PlaceStates;
 export const DEFAULT_PRIORITY: StateKey[] = ["residenceCurrent", "residenceFormer", "visited", "planned", "wishlist", "transit", "favorite"];
 /** Single display state according to configurable priority (visual only; does not alter data). */
-export function primaryState(s: PlaceStates, priority: StateKey[] = DEFAULT_PRIORITY): StateKey | null {
+export function primaryState(s: PlaceStates, priority: readonly StateKey[] = DEFAULT_PRIORITY): StateKey | null {
   return priority.find((k) => s[k]) ?? null;
 }
 
@@ -149,23 +149,24 @@ export function countryDisplayStates(
   visits: Visit[],
   priority: StateKey[] = DEFAULT_PRIORITY,
 ): Record<string, StateKey> {
-  const flags = new Map<string, PlaceStates>();
-  const blank = (): PlaceStates => ({ visited: false, residenceCurrent: false, residenceFormer: false, planned: false, wishlist: false, transit: false, favorite: false });
+  return aggregateCountryColors(places, (place) => placeStates(place, visits), priority);
+}
+
+/** Use the highest-priority matching state across all relevant places in a country. */
+export function aggregateCountryColors(
+  places: readonly UserPlace[],
+  statesFor: (place: UserPlace) => PlaceStates,
+  priority: readonly StateKey[],
+  includeLocalStates = false,
+): Record<string, StateKey> {
+  const out: Record<string, StateKey> = {};
   for (const p of places) {
     if (!p.countryIso2) continue;
-    const f = flags.get(p.countryIso2) ?? blank();
-    const s = placeStates(p, visits);
-    f.visited ||= s.visited;
-    f.residenceCurrent ||= s.residenceCurrent;
-    f.residenceFormer ||= s.residenceFormer;
-    f.planned ||= s.planned;
-    if (p.kind === "country") { f.wishlist ||= s.wishlist; f.favorite ||= s.favorite; }
-    flags.set(p.countryIso2, f);
-  }
-  const out: Record<string, StateKey> = {};
-  for (const [iso, f] of flags) {
-    const k = primaryState(f, priority);
-    if (k) out[iso] = k;
+    const s = statesFor(p);
+    const candidate = priority.find((key) => s[key] && (includeLocalStates
+      || (key !== "transit" && ((key !== "wishlist" && key !== "favorite") || p.kind === "country"))));
+    const current = out[p.countryIso2];
+    if (candidate && (!current || priority.indexOf(candidate) < priority.indexOf(current))) out[p.countryIso2] = candidate;
   }
   return out;
 }

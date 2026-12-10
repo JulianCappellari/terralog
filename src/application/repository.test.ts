@@ -11,6 +11,17 @@ beforeEach(async () => {
 });
 
 describe("repository", () => {
+  it("backs up and restores per-country stamp edits and keeps them when importing a legacy backup", async () => {
+    const { saveStampStyle, loadStampStyles, restoreBackup } = await import("./repository");
+    const customized = { ink: "brick", shape: "octagon", motif: "pin", caption: "Costa" } as const;
+    await saveStampStyle("ES", customized);
+    const saved = await exportBackup();
+    await saveStampStyle("ES", null);
+    await restoreBackup(saved);
+    expect(await loadStampStyles()).toEqual({ ES: customized });
+    await restoreBackup(JSON.stringify({ app: "terralog", schema: 1, places: [], visits: [] }));
+    expect(await loadStampStyles()).toEqual({ ES: customized });
+  });
   it("ensurePlace is idempotent per canonical entity", async () => {
     const [a, b] = await Promise.all([ensurePlace(bcn), ensurePlace(bcn)]);
     expect(a.id).toBe(b.id);
