@@ -1,4 +1,5 @@
 "use client";
+import { Flag } from "@/components/Flag";
 import { useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
@@ -59,7 +60,7 @@ export function PlacePanel() {
           {isCustom ? (
             <input aria-label={t("customName")} placeholder={t("customName")} maxLength={200} className="h-9 w-full rounded-lg border border-[color:var(--line)] bg-transparent px-2 text-lg font-semibold outline-none focus:ring-2 focus:ring-[color:var(--accent)]" value={target.name} onChange={(e) => select({ ...target, name: e.target.value })} />
           ) : (
-            <h2 className="truncate text-lg font-semibold leading-tight">{target.name}</h2>
+            <h2 className="flex items-center gap-2 truncate text-lg font-semibold leading-tight"><Flag iso2={target.countryIso2} className="h-5 w-7" /><span className="truncate">{target.name}</span></h2>
           )}
           <p className="truncate text-sm text-[color:var(--muted)]">
             {isCustom ? `${t("customPlace")} · ${target.lat?.toFixed(4)}, ${target.lng?.toFixed(4)}` : target.kind === "city" ? country?.name[locale] : country ? tc(country.continent.toLowerCase().replace(" ", "-")) : ""}

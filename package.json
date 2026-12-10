@@ -20,6 +20,7 @@
   },
   "dependencies": {
     "clsx": "^2.1.1",
+    "country-flag-icons": "^1.6.20",
     "date-fns": "^4.4.0",
     "dexie": "^4.4.7",
     "exifr": "^7.1.3",

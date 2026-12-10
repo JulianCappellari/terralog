@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 import { useAtlas } from "@/store/atlas";
 import { COUNTRIES, COUNTRY_BY_ISO } from "@/domain/geo/reference";
 import { countryDisplayStates, countsAsHistorical, placeStates, primaryState } from "@/domain/rules/stats";
+import { createFlagPainter } from "./flagFill";
 import { PALETTES, STATE_ORDER } from "./theme";
 import { MapControls } from "./MapControls";
 import { useTripGeometry } from "@/features/trips/useTripGeometry";
@@ -40,6 +41,7 @@ export default function MapView() {
   const t = useTranslations("map");
   const el = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MLMap | null>(null);
+  const painter = useRef(createFlagPainter());
   const readyRef = useRef(false);
   const tipRef = useRef<HTMLDivElement>(null);
   const [failed, setFailed] = useState(false);
@@ -126,7 +128,7 @@ export default function MapView() {
       mine.push("#e2e8f0");
       map.addLayer({
         id: "my-places", type: "circle", source: SRC_MINE,
-        paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 1, 4, 8, 7, 12, 9], "circle-color": mine as never, "circle-stroke-width": 2, "circle-stroke-color": th === "dark" ? "#020617" : "#ffffff" },
+        paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 1, 4, 8, 7, 12, 9], "circle-color": mine as never, "circle-stroke-width": 2.5, "circle-stroke-color": "#ffffff" },
       });
     }
     if (!map.getSource(SRC_SEL)) map.addSource(SRC_SEL, { type: "geojson", data: latest.current.selGeo });
@@ -144,6 +146,15 @@ export default function MapView() {
     }
     applyVisibility(map);
     applyStates(map);
+    painter.current.reset(); // a new style drops every layer: repaint the flags
+    syncFlags(map);
+  }
+
+  /** Visited / resident countries get their flag stretched over their shape; planned or wishlist stay as plain colour. */
+  function syncFlags(map: MLMap) {
+    const { countryStates: st, layers: l } = latest.current;
+    const isos = new Set(Object.entries(st).filter(([, v]) => v === "visited" || v === "residenceCurrent" || v === "residenceFormer").map(([k]) => k));
+    void painter.current.sync(map, isos, l.flags && l.countries).catch(() => undefined);
   }
 
   function applyVisibility(map: MLMap) {
@@ -251,6 +262,7 @@ export default function MapView() {
     (map.getSource(SRC_HEAT) as GeoJSONSource | undefined)?.setData(heatGeo);
     applyStates(map);
      
+    syncFlags(map);
   }, [mineGeo, heatGeo, countryStates, ready]);
   useEffect(() => {
     const map = mapRef.current;
@@ -264,9 +276,28 @@ export default function MapView() {
     if (!map || !ready) return;
     (map.getSource(SRC_SEL) as GeoJSONSource | undefined)?.setData(selGeo);
   }, [selGeo, ready]);
+  // Sonar-style ping on the selected place (skipped with prefers-reduced-motion).
   useEffect(() => {
     const map = mapRef.current;
-    if (map && ready) applyVisibility(map);
+    if (!map || !ready || !selGeo.features.length) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    let raf = 0;
+    const t0 = performance.now();
+    const tick = (now: number) => {
+      const k = ((now - t0) % 1800) / 1800;
+      if (map.getLayer("selected")) {
+        map.setPaintProperty("selected", "circle-radius", 10 + k * 22);
+        map.setPaintProperty("selected", "circle-opacity", 0.22 * (1 - k));
+        map.setPaintProperty("selected", "circle-stroke-opacity", 1 - k);
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [selGeo, ready]);
+  useEffect(() => {
+    const map = mapRef.current;
+    if (map && ready) { applyVisibility(map); syncFlags(map); }
      
   }, [layers, ready]);
   useEffect(() => {

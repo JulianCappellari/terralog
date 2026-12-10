@@ -21,7 +21,7 @@ export interface Target extends NewPlaceInput {
   isCapital?: boolean;
 }
 
-export interface LayerToggles { countries: boolean; cities: boolean; mine: boolean; heat: boolean }
+export interface LayerToggles { countries: boolean; flags: boolean; cities: boolean; mine: boolean; heat: boolean }
 export interface Camera { lng: number; lat: number; zoom: number; bearing: number; pitch: number }
 
 interface AtlasState {
@@ -97,7 +97,7 @@ export const useAtlas = create<AtlasState>((set, get) => ({
   panel: "none",
   focus: null,
   globe: false,
-  layers: { countries: true, cities: true, mine: true, heat: false },
+  layers: { countries: true, flags: true, cities: true, mine: true, heat: false },
   locale: "es",
   theme: "dark",
   criterion: "un195",

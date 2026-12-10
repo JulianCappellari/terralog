@@ -1,4 +1,5 @@
 "use client";
+import { Flag } from "@/components/Flag";
 import { useEffect, useMemo, useRef, useState, useId } from "react";
 import { useTranslations } from "next-intl";
 import { Clock, Globe, MapPin, Search, Crosshair } from "lucide-react";
@@ -98,7 +99,7 @@ export function SearchBox({ className, onChoose, placeholder }: { className?: st
             <li key={h.id} id={`${listId}-${i}`} role="option" aria-selected={i === active}
               className={cn("flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2 text-sm", i === active && "bg-[color:var(--panel-hi)]")}
               onMouseEnter={() => setActive(i)} onMouseDown={(e) => { e.preventDefault(); choose(h); }}>
-              {h.type === "country" ? <Globe className="size-4 text-[color:var(--ok)]" /> : h.type === "city" ? <MapPin className="size-4 text-[color:var(--info)]" /> : <Crosshair className="size-4 text-[color:var(--warn)]" />}
+              {h.iso2 ? <Flag iso2={h.iso2} /> : h.type === "country" ? <Globe className="size-4 text-[color:var(--ok)]" /> : h.type === "city" ? <MapPin className="size-4 text-[color:var(--info)]" /> : <Crosshair className="size-4 text-[color:var(--warn)]" />}
               <span className="min-w-0 flex-1"><span className="block truncate font-medium">{h.label}</span><span className="block truncate text-xs text-[color:var(--muted)]">{h.type === "country" ? t("country") : h.context || t("coords")}</span></span>
             </li>
           ))}

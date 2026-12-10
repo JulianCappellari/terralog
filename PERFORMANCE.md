@@ -14,7 +14,7 @@ Measured 2026-12-10 against `next start` on localhost. Local numbers: not a subs
 - Reproduce: build, `pnpm start --port 3200`, launch Edge with `--headless=new --remote-debugging-port=9333 --user-data-dir=<dir outside the repo>` and run `npx lighthouse http://localhost:3200 --port=9333`. Keep Edge profiles and reports outside Tailwind's scan path (`lighthouse-reports/` is git-ignored): a profile inside the repo crashed the Tailwind loader.
 
 ## Design
-- Heavy data is lazy: `cities.json` (4,524 cities) is fetched on demand and cached by the service worker; MapLibre worker is served from `/vendor`.
+- Heavy data is lazy: `cities.json` (5,292 cities) is fetched on demand and cached by the service worker; MapLibre worker is served from `/vendor`.
 - Derived stats are computed in `useMemo`; map sources updated with `setData` only when inputs change.
 - PWA: hashed assets cache-first, reference data stale-while-revalidate, navigations network-first with offline shell (verified offline in E2E).
 

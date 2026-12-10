@@ -31,7 +31,7 @@ export function MapControls({ onZoom, onNorth }: { onZoom(d: number): void; onNo
       </div>
       {open && (
         <div role="group" aria-label={t("layers")} className={cn("absolute right-16 top-[4.5rem] z-10 w-56 rounded-2xl border border-[color:var(--line)] bg-[color:var(--panel)] p-3 shadow-2xl backdrop-blur md:top-3", shift && "md:right-[29rem]")}>
-          {(["countries", "cities", "mine", "heat"] as const).map((k) => (
+          {(["countries", "flags", "cities", "mine", "heat"] as const).map((k) => (
             <label key={k} className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-[color:var(--panel-hi)]">
               <input type="checkbox" className="accent-emerald-500" checked={layers[k]} onChange={() => toggleLayer(k)} />
               {tl(k)}

@@ -36,7 +36,8 @@
     "countries": "Countries",
     "cities": "Reference cities",
     "mine": "My places",
-    "heat": "Heatmap"
+    "heat": "Heatmap",
+    "flags": "Flags on visited countries"
   },
   "legend": {
     "title": "Legend",

@@ -13,3 +13,5 @@
 - Added: first-run welcome card, language detection (en/es), last-backup and storage status, persistent-storage request, map hover names, places text filter, Esc closes panels, focus-trapped lightbox, coordinate search with decimal commas and hemispheres, locale-aware number/month formatting.
 - Added: Vercel config, Open Graph image, robots.txt, metadata; service-worker cache cap; docs DATABASE, DESIGN_SYSTEM, GEOSPATIAL_ENGINE.
 - Perf (Lighthouse, production build, Edge): mobile 85-93, desktop 97, a11y/SEO 100, best-practices 96, LCP 0.8 s.
+- Added: SVG country flags (`country-flag-icons`) in search, places list and place panel; sonar-style ping on the selected place; white-ringed pins for your places. City dataset now also includes admin seats ≥30k (e.g. Venice): 5,292 cities. `examples/` holds an importable itinerary.
+- Added: visited countries are painted with their flag stretched over their shape (canvas texture per landmass, mercator and globe); toggle "Banderas en países visitados" in Layers. Planned/wishlist stay plain colour.

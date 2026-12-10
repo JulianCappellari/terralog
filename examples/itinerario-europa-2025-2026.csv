@@ -1,0 +1,13 @@
+place,country_iso2,visit_kind,status,start,end,notes
+Madrid,ES,visit,completed,2025-12-13,2025-12-13,Llegada desde Córdoba y tren Iryo a Barcelona
+Barcelona,ES,visit,completed,2025-12-13,2025-12-16,Partido del Barça; Sagrada Familia; Parc Güell
+Amsterdam,NL,visit,completed,2025-12-16,2025-12-18,Barrio Rojo; crucero por canales; A'DAM Lookout
+London,GB,visit,completed,2025-12-18,2025-12-22,
+Paris,FR,visit,completed,2025-12-22,2025-12-26,Navidad en París
+Berlin,DE,visit,completed,2025-12-26,2025-12-29,
+Prague,CZ,visit,completed,2025-12-29,2026-01-01,Año Nuevo
+Budapest,HU,visit,completed,2026-01-01,2026-01-04,
+Milan,IT,visit,completed,2026-01-04,2026-01-07,Duomo; San Siro
+Venice,IT,visit,completed,2026-01-05,2026-01-05,Día en Venecia con auto
+Rome,IT,visit,completed,2026-01-07,2026-01-11,
+Madrid,ES,visit,completed,2026-01-11,2026-01-13,Vuelo de regreso a Argentina el 13/01 23:30

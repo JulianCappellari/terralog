@@ -36,7 +36,8 @@
     "countries": "Países",
     "cities": "Ciudades de referencia",
     "mine": "Mis lugares",
-    "heat": "Mapa de calor"
+    "heat": "Mapa de calor",
+    "flags": "Banderas en países visitados"
   },
   "legend": {
     "title": "Leyenda",

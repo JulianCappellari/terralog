@@ -444,3 +444,17 @@ test("search accepts coordinates with decimal commas and hemisphere letters", as
   await box.fill("34.6°S 58.4°O");
   await expect(page.getByRole("option", { name: /-34\.6000, -58\.4000/ })).toBeVisible();
 });
+
+test("visited countries are filled with their flag; the layer toggle removes it; no CSP errors", async ({ page }) => {
+  const errs: string[] = []; page.on("console", (m) => { if (m.type() === "error") errs.push(m.text()); });
+  await searchAndOpen(page, "paris", "Paris Francia");
+  await logVisit(page, "2024");
+  const count = () => page.evaluate(() => (window as unknown as { __terralogMap: { getStyle(): { layers: { id: string }[] } } }).__terralogMap.getStyle().layers.filter((l) => l.id.startsWith("flag-FR")).length);
+  await expect.poll(count, { timeout: 15_000 }).toBeGreaterThan(0);
+  await page.getByRole("button", { name: "Capas" }).click();
+  await page.getByLabel("Banderas en países visitados").uncheck();
+  await expect.poll(count).toBe(0);
+  await page.getByLabel("Banderas en países visitados").check();
+  await expect.poll(count, { timeout: 15_000 }).toBeGreaterThan(0);
+  expect(errs.filter((e) => /Content Security Policy|Refused|Connecting to/.test(e))).toEqual([]);
+});

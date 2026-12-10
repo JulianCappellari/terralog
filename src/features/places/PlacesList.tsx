@@ -5,6 +5,7 @@ import { useAtlas } from "@/store/atlas";
 import { COUNTRY_BY_ISO } from "@/domain/geo/reference";
 import { placeStates, countsAsHistorical } from "@/domain/rules/stats";
 import { WishlistView } from "@/features/wishlist/WishlistView";
+import { Flag } from "@/components/Flag";
 import { normalize } from "@/domain/search/normalize";
 import { cn } from "@/lib/cn";
 
@@ -43,7 +44,7 @@ export function PlacesList() {
               <li key={p.id}>
                 <button className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left hover:bg-[color:var(--panel-hi)]"
                   onClick={() => select({ entityId: p.entityId, kind: p.kind, name: p.name, countryIso2: p.countryIso2, lat: p.lat, lng: p.lng }, { fly: true })}>
-                  <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-[color:var(--panel-hi)] text-xs font-semibold tracking-wider" aria-hidden>{flag}</span>
+                  <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-[color:var(--panel-hi)]" aria-hidden>{flag === "·" ? "·" : <Flag iso2={flag} />}</span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-medium">{p.name}</span>
                     <span className="block truncate text-xs text-[color:var(--muted)]">{[p.kind !== "country" && p.countryIso2 ? COUNTRY_BY_ISO.get(p.countryIso2)?.name[locale] : null, ...badges.map((b) => tg(b))].filter(Boolean).join(" · ")}</span>

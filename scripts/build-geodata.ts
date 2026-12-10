@@ -73,14 +73,15 @@ for (const f of fc.features) {
 writeFileSync("public/data/countries.geojson", JSON.stringify({ type: "FeatureCollection", features }));
 console.log("countries", countries.length, "polygons", features.length, "unmatched", unmatched);
 
-// --- cities (pop >= 100k or capitals), compact tuples ---
+// --- cities (pop >= 100k, capitals, or first-order admin seats >= 30k such as Venice), , compact tuples ---
 const iso2set = new Set(countries.map((c) => c.iso2));
 const capitalNames = new Set(countries.filter((c) => c.capital).map((c) => `${c.iso2}|${c.capital!.name}`));
 const out: Array<[number, string, string, string, number, number, number, 0 | 1]> = [];
 for (const c of cities) {
   if (!iso2set.has(c.country)) continue;
   const isCap = c.featureCode === "PPLC" || capitalNames.has(`${c.country}|${c.name}`);
-  if (c.population < 100000 && !isCap) continue;
+  const isSeat = c.featureCode === "PPLA" && c.population >= 30000;
+  if (c.population < 100000 && !isCap && !isSeat) continue;
   out.push([c.cityId, c.name, c.country, c.adminCode ?? "", round(c.loc.coordinates[1]), round(c.loc.coordinates[0]), c.population, isCap ? 1 : 0]);
 }
 out.sort((a, b) => b[6] - a[6]);
