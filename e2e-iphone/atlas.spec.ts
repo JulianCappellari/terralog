@@ -32,6 +32,40 @@ async function openBarcelona(page: Page) {
   await result.tap();
 }
 
+test("installed iPhone viewport fits the bottom navigation again on resume", async ({ page }, testInfo) => {
+  await page.addInitScript(() => Object.defineProperty(navigator, "standalone", { value: true }));
+  await modelKeyboard(page);
+  await page.goto("/");
+  const shell = page.locator(".atlas-shell");
+  const nav = page.getByRole("navigation");
+  const installedHeight = page.viewportSize()!.height - 54;
+  await expect(shell).toHaveAttribute("data-standalone", "");
+  await expect(page.locator('meta[name="apple-mobile-web-app-status-bar-style"]')).toHaveAttribute("content", "black");
+  await page.evaluate((height) => {
+    Object.defineProperty(window.visualViewport!, "height", { configurable: true, value: height });
+    window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+  }, installedHeight);
+  const navBottom = async () => {
+    const box = (await nav.boundingBox())!;
+    return box.y + box.height;
+  };
+  await expect.poll(navBottom).toBeCloseTo(installedHeight, 0);
+  await expect.poll(() => page.getByTestId("map").evaluate((map) => map.getBoundingClientRect().bottom))
+    .toBeLessThan(installedHeight);
+  await openBarcelona(page);
+  await page.getByRole("button", { name: "Registrar visita" }).tap();
+  const notes = page.getByRole("textbox", { name: "Notas" });
+  await notes.tap();
+  await keyboard(page, 330, 22);
+  await expect(shell).toHaveAttribute("data-keyboard", "form");
+  await expect(nav).toBeHidden();
+  await page.getByRole("button", { name: "Cerrar teclado" }).tap();
+  await keyboard(page, installedHeight);
+  await expect.poll(navBottom).toBeCloseTo(installedHeight, 0);
+  await nav.getByRole("button", { name: "Mapa", exact: true }).tap({ timeout: 5_000 });
+  await shell.screenshot({ path: testInfo.outputPath("pantalla-de-inicio.png") });
+});
+
 test("touch opens, expands and restores the map sheet", async ({ page }, testInfo) => {
   await page.goto("/");
   await openBarcelona(page);

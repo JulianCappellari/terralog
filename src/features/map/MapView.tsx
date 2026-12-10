@@ -30,6 +30,31 @@ const SRC_HEAD = "trip-head";
 const EMPTY = { type: "FeatureCollection" as const, features: [] };
 const MAPTILER_KEY = process.env.NEXT_PUBLIC_MAPTILER_KEY;
 const DOM_PIN_LIMIT = 48;
+const PIN_PATH = "M12 0C5.4 0 0 5.4 0 12c0 9 12 20 12 20s12-11 12-20C24 5.4 18.6 0 12 0z";
+const NEUTRAL_PIN = "#e2e8f0";
+
+function installPinIcons(map: MLMap, colors: Record<string, string>) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 52;
+  canvas.height = 68;
+  const context = canvas.getContext("2d")!;
+  const shape = new Path2D(PIN_PATH);
+  context.scale(2, 2);
+  context.translate(1, 1);
+  context.strokeStyle = "rgba(0,0,0,.35)";
+  for (const [status, color] of Object.entries({ ...colors, none: NEUTRAL_PIN })) {
+    if (map.hasImage(`pin-${status}`)) continue;
+    context.clearRect(-1, -1, 26, 34);
+    context.fillStyle = color;
+    context.fill(shape);
+    context.stroke(shape);
+    context.fillStyle = "#fff";
+    context.beginPath();
+    context.arc(12, 12, 4.6, 0, 2 * Math.PI);
+    context.fill();
+    map.addImage(`pin-${status}`, context.getImageData(0, 0, canvas.width, canvas.height), { pixelRatio: 2 });
+  }
+}
 
 function mapIndicator(map: MLMap, point: LngLat, kind: "selection" | "location") {
   const element = document.createElement("div");
@@ -176,12 +201,17 @@ export default function MapView({ preview }: { preview: boolean }) {
     }
     if (!map.getSource(SRC_MINE)) map.addSource(SRC_MINE, { type: "geojson", data: latest.current.mineGeo });
     if (!map.getLayer("my-places")) {
-      const mine: unknown[] = ["match", ["get", "s"]];
-      for (const k of STATE_ORDER) mine.push(k, p.state[k]);
-      mine.push("#e2e8f0");
+      installPinIcons(map, p.state);
       map.addLayer({
-        id: "my-places", type: "circle", source: SRC_MINE,
-        paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 1, 4, 8, 7, 12, 9], "circle-color": mine as never, "circle-opacity": 0, "circle-stroke-opacity": 0, "circle-stroke-width": 1.5, "circle-stroke-color": "#f8fafc" },
+        id: "my-places", type: "symbol", source: SRC_MINE,
+        filter: ["any", ["!=", ["get", "s"], "none"], ["==", ["get", "saved"], true]],
+        layout: {
+          "icon-image": ["concat", "pin-", ["get", "s"]],
+          "icon-anchor": "bottom",
+          "icon-allow-overlap": true,
+          "icon-ignore-placement": true,
+          "icon-size": ["interpolate", ["linear"], ["zoom"], 1, 0.55, 3.2, 0.75, 5, 1],
+        },
       });
     }
     if (!map.getSource(SRC_ROUTE)) map.addSource(SRC_ROUTE, { type: "geojson", data: latest.current.routeGeo });
@@ -206,14 +236,13 @@ export default function MapView({ preview }: { preview: boolean }) {
     void painter.sync(map, isos, l.flags && l.countries).catch(() => undefined);
   }, [painter]);
 
-  function applyPinDensity(map: MLMap) {
+  const applyPinDensity = useCallback((map: MLMap) => {
     if (!map.getLayer("my-places")) return;
-    const opacity = latest.current.domPins ? 0 : 0.9;
-    map.setPaintProperty("my-places", "circle-opacity", opacity);
-    map.setPaintProperty("my-places", "circle-stroke-opacity", opacity);
-  }
+    const { domPins, layers } = latest.current;
+    map.setLayoutProperty("my-places", "visibility", layers.mine && !domPins ? "visible" : "none");
+  }, []);
 
-  function applyVisibility(map: MLMap) {
+  const applyVisibility = useCallback((map: MLMap) => {
     const { layers: l, filtering, remote } = latest.current;
     const vis = (on: boolean) => (on ? "visible" : "none");
     if (map.getLayer("countries-fill")) {
@@ -225,9 +254,9 @@ export default function MapView({ preview }: { preview: boolean }) {
         : opacity);
     }
     if (map.getLayer("ref-cities")) map.setLayoutProperty("ref-cities", "visibility", vis(l.cities && !filtering));
-    if (map.getLayer("my-places")) map.setLayoutProperty("my-places", "visibility", vis(l.mine));
+    applyPinDensity(map);
     if (map.getLayer("heat")) map.setLayoutProperty("heat", "visibility", vis(l.heat));
-  }
+  }, [applyPinDensity]);
 
   function applyStates(map: MLMap) {
     if (!map.getSource(SRC_COUNTRIES)) return;
@@ -278,7 +307,6 @@ export default function MapView({ preview }: { preview: boolean }) {
     map.on("style.load", () => {
       map.setProjection({ type: useAtlas.getState().globe ? "globe" : "mercator" });
       installOverlays(map);
-      applyPinDensity(map);
       setReady(true);
     });
     let timer: ReturnType<typeof setTimeout>;
@@ -342,7 +370,7 @@ export default function MapView({ preview }: { preview: boolean }) {
     applyStates(map);
 
     syncFlags(map);
-  }, [mineGeo, heatGeo, countryStates, ready, syncFlags]);
+  }, [mineGeo, heatGeo, countryStates, ready, applyPinDensity, syncFlags]);
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !ready) return;
@@ -368,12 +396,12 @@ export default function MapView({ preview }: { preview: boolean }) {
     for (const [id, m] of [...live]) if (!want.has(id)) { m.remove(); live.delete(id); }
     const palette = PALETTES[theme].state;
     for (const [id, f] of want) {
-      const color = (palette as Record<string, string>)[f.properties.s] ?? "#e2e8f0";
+      const color = (palette as Record<string, string>)[f.properties.s] ?? NEUTRAL_PIN;
       const old = live.get(id);
       if (old) { old.setLngLat(f.geometry.coordinates as [number, number]); const el = old.getElement(); el.style.setProperty("--pin", color); (el.querySelector(".tl-label") as HTMLElement).textContent = f.properties.n; continue; }
       const el = document.createElement("div"); // decorative: the places list is the accessible equivalent
       el.setAttribute("aria-hidden", "true"); el.className = "tl-pin"; el.style.setProperty("--pin", color);
-      el.innerHTML = '<svg viewBox="0 0 24 32" width="26" height="34" aria-hidden="true"><path d="M12 0C5.4 0 0 5.4 0 12c0 9 12 20 12 20s12-11 12-20C24 5.4 18.6 0 12 0z" fill="var(--pin)" stroke="rgba(0,0,0,.35)" stroke-width="1"/><circle cx="12" cy="12" r="4.6" fill="#fff"/></svg><span class="tl-label"></span>';
+      el.innerHTML = `<svg viewBox="0 0 24 32" width="26" height="34" aria-hidden="true"><path d="${PIN_PATH}" fill="var(--pin)" stroke="rgba(0,0,0,.35)" stroke-width="1"/><circle cx="12" cy="12" r="4.6" fill="#fff"/></svg><span class="tl-label"></span>`;
       (el.querySelector(".tl-label") as HTMLElement).textContent = f.properties.n;
       el.addEventListener("click", (ev) => {
         ev.stopPropagation();
@@ -395,7 +423,7 @@ export default function MapView({ preview }: { preview: boolean }) {
     const map = mapRef.current;
     if (map && ready) { applyVisibility(map); syncFlags(map); }
     if (tipRef.current) tipRef.current.style.display = "none";
-  }, [layers, filtering, ready, syncFlags]);
+  }, [layers, filtering, ready, applyVisibility, syncFlags]);
   useEffect(() => {
     const map = mapRef.current;
     const type = globe ? "globe" : "mercator";

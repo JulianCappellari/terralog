@@ -42,11 +42,11 @@ export async function registerOfflineAtlas() {
     setStatus("unavailable");
     return;
   }
-  registration ??= navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch((error: unknown) => {
+  registration ??= navigator.serviceWorker.register("/sw.js", { scope: "/", updateViaCache: "none" }).catch((error: unknown) => {
     registration = null;
     throw error;
   });
-  await registration;
+  return registration;
 }
 
 function askWorker(worker: ServiceWorker, message: { type: "terralog-offline-check" | "terralog-offline-prepare"; assets?: string[] }) {

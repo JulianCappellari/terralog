@@ -17,3 +17,5 @@ P-20261210-AUDIT: User asked for an exhaustive audit, fixes, improvements and to
 | P-20261210-006 | 2026-12-10 ART | Codex | T-015 | Improve mobile scrolling and movement, restore map location pins, design an app logo, improve SEO, personalize passport stamps, and add useful features | Touch flows and pins work, passport styles persist/export, branded metadata and assets verify | DONE | [T-015](../sessions/2026-12/20261210-T-015.md) |
 
 | P-20261210-007 | 2026-12-10 ART | Codex | T-016 | Push all verified local TERRALOG changes so they can be tried in Safari on an iPhone | Commit the current release scope, push it to the existing upstream, verify the remote revision, and check hosting availability if possible | Publication requested | [T-016](../sessions/2026-12/20261210-T-016.md) |
+
+| P-20261210-008 | 2026-12-10 ART | Codex | T-017 | Fix the iPhone Home Screen version of the app after comparing it with Safari | Installed layout uses reachable viewport and safe areas, saved map locations retain pins, and the browser and installed app revalidate the same deployed UI | DONE locally, physical iPhone pending | [T-017](../sessions/2026-12/20261210-T-017.md) |

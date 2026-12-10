@@ -1,6 +1,48 @@
 import { expect, test } from "@playwright/test";
+import { randomUUID } from "node:crypto";
+import type { Map as AtlasMap } from "maplibre-gl";
 
 test.use({ hasTouch: true, isMobile: true, viewport: { width: 320, height: 640 } });
+
+test("dense saved places stay shaped like pins and can be opened by touch", async ({ page }, testInfo) => {
+  await page.goto("/");
+  const nav = page.getByRole("navigation");
+  await nav.getByRole("button", { name: "Más", exact: true }).tap();
+  await page.getByRole("button", { name: "Ajustes", exact: true }).tap();
+  page.on("dialog", (dialog) => void dialog.accept());
+  const places = Array.from({ length: 52 }, (_, index) => {
+    const id = randomUUID();
+    return {
+      id, entityId: `custom:${id}`, kind: "custom", name: `Pin ${index + 1}`, countryIso2: null,
+      lat: 40.4 + Math.floor(index / 9) * 0.7, lng: -3.7 + index % 9 * 0.7,
+      manualSaved: true, favorite: index % 2 === 0, createdAt: 1, updatedAt: 1,
+    };
+  });
+  await page.getByLabel("Restaurar respaldo").setInputFiles({
+    name: "atlas.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify({ app: "terralog", schema: 1, places, visits: [] })),
+  });
+  await expect(page.getByText(/52 lugares/)).toBeVisible();
+  await nav.getByRole("button", { name: "Mapa", exact: true }).tap();
+  await page.waitForFunction(() => (window as unknown as { __terralogMap?: AtlasMap }).__terralogMap?.getLayer("my-places"));
+  const point = await page.evaluate(() => {
+    const map = (window as unknown as { __terralogMap: AtlasMap }).__terralogMap;
+    map.jumpTo({ center: [-3.7, 40.4], zoom: 5 });
+    const position = map.project([-3.7, 40.4]);
+    return { x: position.x, y: position.y - 10 };
+  });
+  await expect.poll(() => page.evaluate(({ x, y }) => {
+    const map = (window as unknown as { __terralogMap: AtlasMap }).__terralogMap;
+    return {
+      layer: map.getLayer("my-places")?.type,
+      image: map.hasImage("pin-favorite"),
+      hit: map.queryRenderedFeatures([x, y], { layers: ["my-places"] })[0]?.properties.n,
+    };
+  }, point)).toEqual({ layer: "symbol", image: true, hit: "Pin 1" });
+  await expect(page.locator(".tl-pin")).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath("pines-densos.png") });
+  await page.touchscreen.tap(point.x, point.y);
+  await expect(page.getByRole("textbox", { name: "Nombre del lugar" })).toHaveValue("Pin 1");
+});
 
 test("320px touch flow: search, register, filter in the journal, reopen the place", async ({ page }, testInfo) => {
   await page.goto("/");

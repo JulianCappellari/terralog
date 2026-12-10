@@ -45,6 +45,7 @@ test("PWA: manifest, service worker, and the app opens fully offline with persis
   await page.getByRole("button", { name: "Ajustes" }).first().click();
   const offline = page.getByRole("region", { name: "Acceso sin conexión" });
   await expect(offline.getByRole("status")).toContainText("Atlas listo sin conexión", { timeout: 20_000 });
+  expect(await page.evaluate(async () => (await navigator.serviceWorker.getRegistration())?.updateViaCache)).toBe("none");
   // Model a browser evicting an asset while the tab is still open.
   const key = await page.evaluate(async () => (await caches.keys()).find((name) => name.startsWith("terralog-assets-")));
   expect(key).toBeTruthy();

@@ -15,7 +15,7 @@ export const metadata: Metadata = {
   openGraph: { title: SITE_TITLE, description: SITE_DESCRIPTION, type: "website", siteName: SITE_NAME, locale: "es_AR", url: siteOrigin },
   twitter: { card: "summary_large_image", title: SITE_TITLE, description: SITE_DESCRIPTION },
   applicationName: SITE_NAME,
-  appleWebApp: { capable: true, title: SITE_NAME, statusBarStyle: "black-translucent" },
+  appleWebApp: { capable: true, title: SITE_NAME, statusBarStyle: "black" },
   icons: { icon: [{ url: "/icons/terralog.svg", type: "image/svg+xml" }, { url: "/icons/icon-192.png", type: "image/png", sizes: "192x192" }], apple: "/icons/apple-touch-icon.png" },
   title: { default: SITE_TITLE, template: "%s | TERRALOG" },
   description: SITE_DESCRIPTION,

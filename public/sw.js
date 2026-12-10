@@ -1,7 +1,7 @@
 /* TERRALOG's local-first app shell. Only same-origin app assets are written to Cache Storage.
  * The user's places, visits and photos live independently in IndexedDB.
  */
-const VERSION = "v4";
+const VERSION = "v5";
 const SHELL = `terralog-shell-${VERSION}`;
 const ASSETS = `terralog-assets-${VERSION}`;
 const PREPARED = "/__terralog_offline_prepared__";
@@ -72,7 +72,7 @@ async function cacheAsset(req, res) {
 
 self.addEventListener("install", (event) => {
   event.waitUntil((async () => {
-    const response = await fetch("/");
+    const response = await fetch("/", { cache: "no-cache" });
     if (!response.ok) throw new Error("Offline shell could not be downloaded");
     await storeShell(response);
     await self.skipWaiting();
@@ -101,7 +101,7 @@ self.addEventListener("fetch", (event) => {
   if (req.method !== "GET" || url.origin !== self.location.origin) return;
 
   if (req.mode === "navigate" && url.pathname === "/") {
-    const network = fetch(req);
+    const network = fetch(req, { cache: "no-cache" });
     event.waitUntil(network.then((res) => res.ok ? storeShell(res.clone()) : undefined).catch(() => {}));
     event.respondWith(network.catch(async () => (await (await caches.open(SHELL)).match("/")) ?? new Response("Offline", { status: 503 })));
     return;

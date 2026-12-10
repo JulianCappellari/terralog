@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, type RefObject } from "react";
+import { isStandaloneMode } from "@/lib/pwaMode";
 
 // iOS can shrink and pan the visual viewport while leaving the layout viewport unchanged.
 export function useMobileKeyboard(shellRef: RefObject<HTMLDivElement | null>) {
@@ -9,9 +10,11 @@ export function useMobileKeyboard(shellRef: RefObject<HTMLDivElement | null>) {
     if (!viewport || !shell) return;
 
     const touch = window.matchMedia("(pointer: coarse)");
+    const standalone = isStandaloneMode();
+    if (standalone) shell.dataset.standalone = "";
     const textField = "textarea, input:not([type=checkbox],[type=radio],[type=range],[type=file],[type=button],[type=submit],[type=date],[type=time],[type=color]), [contenteditable=true]";
     let frame = 0;
-    let fullHeight = window.innerHeight;
+    let fullHeight = standalone ? viewport.height : window.innerHeight;
     let layoutWidth = window.innerWidth;
     let lastField: Element | null = null;
     let lastHeight = 0;
@@ -25,14 +28,20 @@ export function useMobileKeyboard(shellRef: RefObject<HTMLDivElement | null>) {
     }
 
     function sync() {
+      if (document.visibilityState === "hidden" || viewport!.height <= 0) return;
       const field = document.activeElement;
       const editing = field instanceof HTMLElement && shell!.contains(field) && field.matches(textField);
-      if (layoutWidth !== window.innerWidth || (!editing && !shell!.dataset.keyboard)) {
-        fullHeight = window.innerHeight;
+      const zoomed = Math.abs(viewport!.scale - 1) > 0.02;
+      const layoutChanged = layoutWidth !== window.innerWidth;
+      if (!zoomed && (layoutChanged || (!editing && !shell!.dataset.keyboard))) {
+        fullHeight = standalone && !(layoutChanged && editing) ? viewport!.height : window.innerHeight;
         layoutWidth = window.innerWidth;
       }
-      const obscured = Math.max(window.innerHeight, fullHeight) - viewport!.height;
-      if (!touch.matches || Math.abs(viewport!.scale - 1) > 0.02 || obscured < 100 || !editing) {
+      const obscured = (standalone ? fullHeight : Math.max(window.innerHeight, fullHeight)) - viewport!.height;
+      if (standalone && !zoomed && obscured < 100) {
+        shell!.style.setProperty("--atlas-standalone-height", `${viewport!.height}px`);
+      }
+      if (!touch.matches || zoomed || obscured < 100 || !editing) {
         clear();
         return;
       }
@@ -64,15 +73,22 @@ export function useMobileKeyboard(shellRef: RefObject<HTMLDivElement | null>) {
     viewport.addEventListener("resize", schedule);
     viewport.addEventListener("scroll", schedule);
     window.addEventListener("resize", schedule);
+    window.addEventListener("pageshow", schedule);
+    document.addEventListener("visibilitychange", schedule);
     document.addEventListener("focusin", schedule);
     document.addEventListener("focusout", schedule);
+    sync();
     return () => {
       cancelAnimationFrame(frame);
       viewport.removeEventListener("resize", schedule);
       viewport.removeEventListener("scroll", schedule);
       window.removeEventListener("resize", schedule);
+      window.removeEventListener("pageshow", schedule);
+      document.removeEventListener("visibilitychange", schedule);
       document.removeEventListener("focusin", schedule);
       document.removeEventListener("focusout", schedule);
+      delete shell.dataset.standalone;
+      shell.style.removeProperty("--atlas-standalone-height");
       clear();
     };
   }, [shellRef]);

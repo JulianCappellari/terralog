@@ -54,6 +54,13 @@ select option { background: var(--panel-solid); color: var(--fg); }
 .atlas-shell {
   padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
 }
+.atlas-shell[data-standalone]:not([data-keyboard]) {
+  bottom: auto;
+  height: var(--atlas-standalone-height, 100dvh);
+}
+@media (display-mode: standalone) {
+  html { background-color: var(--panel-solid); }
+}
 .atlas-shell[data-keyboard] {
   top: var(--atlas-visible-top);
   bottom: auto;
