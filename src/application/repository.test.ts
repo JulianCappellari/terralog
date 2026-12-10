@@ -1,0 +1,110 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { TerralogDB, __setDbForTests, getDb } from "@/infrastructure/db";
+import { addVisit, deleteVisit, ensurePlace, loadAll, patchPlace, updateVisit, exportBackup } from "./repository";
+
+const bcn = { entityId: "geonames:3128760", kind: "city" as const, name: "Barcelona", countryIso2: "ES", lat: 41.38, lng: 2.17 };
+
+beforeEach(async () => {
+  const db = new TerralogDB(`t-${crypto.randomUUID()}`);
+  __setDbForTests(db);
+  await db.open();
+});
+
+describe("repository", () => {
+  it("ensurePlace is idempotent per canonical entity", async () => {
+    const [a, b] = await Promise.all([ensurePlace(bcn), ensurePlace(bcn)]);
+    expect(a.id).toBe(b.id);
+    expect((await loadAll()).places).toHaveLength(1);
+  });
+  it("deleting one of several visits keeps the place; deleting the last removes an empty place", async () => {
+    const p = await ensurePlace(bcn);
+    const v1 = await addVisit({ placeId: p.id });
+    const v2 = await addVisit({ placeId: p.id });
+    await deleteVisit(v1.id);
+    expect((await loadAll()).places).toHaveLength(1);
+    await deleteVisit(v2.id);
+    expect((await loadAll()).places).toHaveLength(0);
+  });
+  it("a favorite place survives losing its last visit", async () => {
+    const p = await ensurePlace(bcn);
+    await patchPlace(p.id, { favorite: true });
+    const v = await addVisit({ placeId: p.id });
+    await deleteVisit(v.id);
+    expect((await loadAll()).places).toHaveLength(1);
+  });
+  it("persists across reopen and updates validate", async () => {
+    const p = await ensurePlace(bcn);
+    const v = await addVisit({ placeId: p.id, start: { year: 2020, month: 3 } });
+    await expect(updateVisit(v.id, { end: { year: 2019 } })).rejects.toThrow();
+    const u = await updateVisit(v.id, { rating: 5 });
+    expect(u.rating).toBe(5);
+    const db = getDb();
+    db.close();
+    await db.open();
+    expect((await loadAll()).visits[0].rating).toBe(5);
+  });
+  it("exports a backup", async () => {
+    await ensurePlace(bcn);
+    const j = JSON.parse(await exportBackup());
+    expect(j.app).toBe("terralog");
+    expect(j.places).toHaveLength(1);
+  });
+});
+
+describe("restore", () => {
+  it("round-trips a backup and rejects invalid ones without touching data", async () => {
+    const { restoreBackup } = await import("./repository");
+    const p = await ensurePlace(bcn);
+    await addVisit({ placeId: p.id });
+    const json = await exportBackup();
+    const db = getDb();
+    await db.places.clear(); await db.visits.clear();
+    expect(await restoreBackup(json)).toEqual({ places: 1, visits: 1, trips: 0 });
+    await expect(restoreBackup("{nope")).rejects.toThrow();
+    await expect(restoreBackup(JSON.stringify({ app: "terralog", schema: 1, places: [], visits: [{}] }))).rejects.toThrow();
+    expect((await loadAll()).places).toHaveLength(1);
+  });
+});
+
+describe("trips", () => {
+  it("saves, rejects unknown places, keeps places used by trips, round-trips in backup", async () => {
+    const { saveTrip, restoreBackup } = await import("./repository");
+    const { makeTrip, makeStop } = await import("@/domain/trips/trips");
+    const p = await ensurePlace(bcn);
+    const t = makeTrip("Spain"); t.stops = [makeStop(p.id)];
+    await saveTrip(t);
+    const bad = makeTrip("Bad"); bad.stops = [makeStop(crypto.randomUUID())];
+    await expect(saveTrip(bad)).rejects.toThrow();
+    const v = await addVisit({ placeId: p.id });
+    await deleteVisit(v.id);
+    expect((await loadAll()).places).toHaveLength(1); // still referenced by the trip
+    const json = await exportBackup();
+    await getDb().trips.clear();
+    expect((await restoreBackup(json)).trips).toBe(1);
+  });
+});
+
+describe("media", () => {
+  const meta = () => ({ id: crypto.randomUUID(), placeId: null, tripId: null, visitId: null, name: "a.jpg", mime: "image/jpeg", width: 10, height: 10, size: 3, takenAt: null, favorite: false, exifLat: 41.4, exifLng: 2.17, createdAt: Date.now() });
+  it("stores, assigns (wiping private EXIF), keeps place while referenced, cleans up on delete", async () => {
+    const { addMedia, assignMediaToPlace, deleteMedia, loadMedia, getMediaBlob } = await import("./repository");
+    const m = await addMedia({ meta: meta(), thumb: new Blob(["t"]), full: new Blob(["abc"]) });
+    expect(await getMediaBlob(m.id)).not.toBeNull(); // jsdom+fake-indexeddb do not preserve Blob internals; real Blob I/O is covered by E2E
+    const p = await assignMediaToPlace(m.id, bcn);
+    const [stored] = await loadMedia();
+    expect(stored.placeId).toBe(p.id);
+    expect(stored.exifLat).toBeNull();
+    expect(stored.exifLng).toBeNull();
+    const v = await addVisit({ placeId: p.id });
+    await deleteVisit(v.id);
+    expect((await loadMedia())).toHaveLength(1);
+    expect((await loadAll()).places).toHaveLength(1); // kept: a photo references it
+    await deleteMedia(m.id);
+    expect(await getMediaBlob(m.id)).toBeNull();
+    expect((await loadAll()).places).toHaveLength(0);
+  });
+  it("rejects invalid metadata", async () => {
+    const { addMedia } = await import("./repository");
+    await expect(addMedia({ meta: { ...meta(), exifLat: 123 }, thumb: new Blob(), full: new Blob() })).rejects.toThrow();
+  });
+});
