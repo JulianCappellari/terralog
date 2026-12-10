@@ -54,8 +54,8 @@ export function parseCSV(text: string): string[][] {
 }
 
 // ---------- CSV import (pure planning; resolution of place names is injected) ----------
-export interface ImportRow { line: number; place: string; countryIso2: string | null; visitKind: Visit["kind"]; status: Visit["status"]; start: PartialDate | null; end: PartialDate | null; rating: number | null; notes: string }
-export interface ImportError { line: number; reason: "columns" | "name" | "date" | "dateOrder" | "kind" | "status" | "rating" | "unresolved" }
+export interface ImportRow { line: number; place: string; countryIso2: string | null; /** explicit coordinates (both or none): lets a place that is not in the bundled city list be created, never guessed */ coords: { lat: number; lng: number } | null; placeKind: "city" | "custom"; visitKind: Visit["kind"]; status: Visit["status"]; start: PartialDate | null; end: PartialDate | null; rating: number | null; notes: string }
+export interface ImportError { line: number; reason: "columns" | "name" | "date" | "dateOrder" | "kind" | "status" | "rating" | "coords" | "unresolved" }
 export interface ImportPlan { rows: ImportRow[]; errors: ImportError[] }
 const KINDS = ["visit", "residence", "transit", "planned"], STATUSES = ["completed", "planned", "cancelled"];
 export const MAX_IMPORT_ROWS = 5000;
@@ -81,7 +81,14 @@ export function planImport(text: string): ImportPlan {
     const rt = get(r, "rating"); const rating = rt ? Number(rt) : null;
     if (rating !== null && (!Number.isInteger(rating) || rating < 1 || rating > 5)) { out.errors.push({ line, reason: "rating" }); continue; }
     const iso = get(r, "country_iso2").toUpperCase();
-    out.rows.push({ line, place, countryIso2: /^[A-Z]{2}$/.test(iso) ? iso : null, visitKind: vk as Visit["kind"], status: st as Visit["status"], start, end, rating, notes: get(r, "notes").slice(0, 5000) });
+    const la = get(r, "lat"), ln = get(r, "lng");
+    let coords: ImportRow["coords"] = null;
+    if (la || ln) {
+      const lat = Number(la.replace(",", ".")), lng = Number(ln.replace(",", "."));
+      if (!la || !ln || !Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) { out.errors.push({ line, reason: "coords" }); continue; }
+      coords = { lat, lng };
+    }
+    out.rows.push({ line, place, coords, placeKind: get(r, "kind").toLowerCase() === "custom" ? "custom" : "city", countryIso2: /^[A-Z]{2}$/.test(iso) ? iso : null, visitKind: vk as Visit["kind"], status: st as Visit["status"], start, end, rating, notes: get(r, "notes").slice(0, 5000) });
   }
   return out;
 }

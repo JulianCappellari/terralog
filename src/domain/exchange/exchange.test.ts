@@ -116,3 +116,21 @@ describe("calendar validity", () => {
     expect(parseDate("2020-02-29")).toEqual({ year: 2020, month: 2, day: 29 });
   });
 });
+
+describe("CSV rows with explicit coordinates", () => {
+  it("carries valid lat/lng (decimal comma ok) and the place kind", () => {
+    const plan = planImport("place,kind,country_iso2,lat,lng,status\nBayahibe,city,DO,\"18,3667\",-68.8333,completed\n");
+    expect(plan.errors).toEqual([]);
+    expect(plan.rows[0].coords).toEqual({ lat: 18.3667, lng: -68.8333 });
+    expect(plan.rows[0].placeKind).toBe("city");
+  });
+  it("rejects half or out-of-range coordinates instead of guessing", () => {
+    for (const row of ["X,,,10,,completed", "X,,,,20,completed", "X,,,91,10,completed", "X,,,10,181,completed", "X,,,abc,10,completed"]) {
+      const p = planImport("place,kind,country_iso2,lat,lng,status\n" + row + "\n");
+      expect(p.rows).toEqual([]); expect(p.errors[0].reason).toBe("coords");
+    }
+  });
+  it("rows without coordinates keep working", () => {
+    expect(planImport("place,status\nParis,completed\n").rows[0].coords).toBeNull();
+  });
+});

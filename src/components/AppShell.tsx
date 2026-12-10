@@ -1,6 +1,6 @@
 "use client";
 import dynamic from "next/dynamic";
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Toaster } from "sonner";
 import { X, BarChart3, BookMarked, Camera, Compass, List, Map as MapIcon, Route, Settings } from "lucide-react";
@@ -66,6 +66,20 @@ export function AppShell() {
   const select = useAtlas((s) => s.select);
   const clearError = useAtlas((s) => s.clearError);
   const open = panel !== "none";
+  // phone bottom sheet: compact (map stays visible) or expanded; tap or swipe the handle
+  const [sheet, setSheet] = useState({ panel, expanded: false });
+  if (sheet.panel !== panel) setSheet({ panel, expanded: false }); // each panel starts compact
+  const expanded = sheet.expanded;
+  const setExpanded = (f: boolean | ((x: boolean) => boolean)) => setSheet((s) => ({ ...s, expanded: typeof f === "function" ? f(s.expanded) : f }));
+  const drag = useRef<number | null>(null);
+  const onHandleUp = (clientY: number) => {
+    if (drag.current === null) return;
+    const dy = clientY - drag.current; drag.current = null;
+    if (Math.abs(dy) < 12) setExpanded((x) => !x);
+    else if (dy < 0) setExpanded(true);
+    else if (expanded) setExpanded(false);
+    else if (panel === "place") select(null); else setPanel("none");
+  };
   const go = (p: Panel) => { if (p === "none") select(null); setPanel(p === panel ? "none" : p); };
 
   return (
@@ -99,9 +113,12 @@ export function AppShell() {
         )}
 
         {open && (
-          <aside aria-label={t(`nav.${panel === "place" ? "map" : panel}`)} className="absolute inset-x-0 bottom-0 z-20 max-h-[68dvh] min-h-[40dvh] overflow-hidden rounded-t-3xl border border-[color:var(--line)] bg-[color:var(--panel-solid)] shadow-2xl md:inset-x-auto md:bottom-3 md:right-3 md:top-3 md:max-h-none md:min-h-0 md:w-[24rem] md:rounded-3xl">
-            <div className="mx-auto mt-2 h-1 w-10 rounded-full bg-[color:var(--line)] md:hidden" aria-hidden />
-            <div className="h-[calc(100%-0.75rem)]">
+          <aside aria-label={t(`nav.${panel === "place" ? "map" : panel}`)} className={cn("absolute inset-x-0 bottom-0 z-20 overflow-hidden rounded-t-3xl transition-[height] duration-200 border border-[color:var(--line)] bg-[color:var(--panel-solid)] shadow-2xl md:inset-x-auto md:bottom-3 md:right-3 md:top-3 md:!h-auto md:w-[24rem] md:rounded-3xl", expanded ? "h-[88dvh]" : "h-[46dvh]")}>
+            <button type="button" aria-expanded={expanded} aria-label={expanded ? t("common.collapse") : t("common.expand")}
+              onPointerDown={(e) => { drag.current = e.clientY; e.currentTarget.setPointerCapture(e.pointerId); }} onPointerUp={(e) => onHandleUp(e.clientY)} onPointerCancel={() => { drag.current = null; }}
+              onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setExpanded((x) => !x); } }}
+              className="flex h-7 w-full touch-none items-center justify-center md:hidden"><span className="h-1.5 w-12 rounded-full bg-[color:var(--muted)] opacity-60" aria-hidden /></button>
+            <div className="h-[calc(100%-1.75rem)] md:h-full">
               {panel === "place" && <PlacePanel />}
               {panel === "trips" && <TripsPanel />}
               {panel === "passport" && <PassportPanel />}

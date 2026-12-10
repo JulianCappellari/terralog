@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { Compass, Globe2, Layers, Map as MapIcon, Minus, Plus } from "lucide-react";
+import { Compass, Globe2, Layers, LocateFixed, Map as MapIcon, Minus, Plus } from "lucide-react";
 import { useAtlas } from "@/store/atlas";
 import { cn } from "@/lib/cn";
 import { PALETTES, STATE_ORDER } from "./theme";
@@ -16,6 +16,8 @@ export function MapControls({ onZoom, onNorth }: { onZoom(d: number): void; onNo
   const shift = panel !== "none";
   const set = useAtlas((s) => s.set);
   const toggleLayer = useAtlas((s) => s.toggleLayer);
+  const requestFit = useAtlas((s) => s.requestFit);
+  const hasPlaces = useAtlas((s) => s.places.some((p) => p.lat !== null));
   const [open, setOpen] = useState(false);
   const pal = PALETTES[theme];
   return (
@@ -24,6 +26,7 @@ export function MapControls({ onZoom, onNorth }: { onZoom(d: number): void; onNo
         <button className={btn} aria-label={t("zoomIn")} onClick={() => onZoom(1)}><Plus className="size-5" /></button>
         <button className={btn} aria-label={t("zoomOut")} onClick={() => onZoom(-1)}><Minus className="size-5" /></button>
         <button className={btn} aria-label={t("north")} onClick={onNorth}><Compass className="size-5" /></button>
+        {hasPlaces && <button className={btn} aria-label={t("fitMine")} title={t("fitMine")} onClick={requestFit}><LocateFixed className="size-5" /></button>}
         <button className={btn} aria-pressed={globe} aria-label={globe ? t("flat") : t("globe")} title={globe ? t("flat") : t("globe")} onClick={() => void set("globe", !globe)}>
           {globe ? <MapIcon className="size-5" /> : <Globe2 className="size-5" />}
         </button>

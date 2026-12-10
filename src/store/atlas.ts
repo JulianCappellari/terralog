@@ -39,6 +39,8 @@ interface AtlasState {
   target: Target | null;
   panel: Panel;
   focus: { lng: number; lat: number; zoom: number; seq: number } | null;
+  fitTick: number; // incremented to ask the map to frame all of the user's places
+  requestFit(): void;
   globe: boolean;
   layers: LayerToggles;
   locale: Locale;
@@ -96,6 +98,8 @@ export const useAtlas = create<AtlasState>((set, get) => ({
   target: null,
   panel: "none",
   focus: null,
+  fitTick: 0,
+  requestFit: () => set({ fitTick: get().fitTick + 1 }),
   globe: false,
   layers: { countries: true, flags: true, cities: true, mine: true, heat: false },
   locale: "es",
@@ -217,7 +221,9 @@ export const useAtlas = create<AtlasState>((set, get) => ({
     const errors = [...plan.errors];
     const items: Array<{ place: NewPlaceInput; visit: Omit<NewVisitInput, "placeId"> }> = [];
     for (const r of plan.rows) {
-      const place = resolve(r.place, r.countryIso2, get().locale);
+      // bundled list first; a place the row describes with explicit coordinates is created as given (never guessed)
+      const place = resolve(r.place, r.countryIso2, get().locale)
+        ?? (r.coords ? { entityId: `custom:${crypto.randomUUID()}`, kind: r.placeKind, name: r.place, countryIso2: r.countryIso2, lat: r.coords.lat, lng: r.coords.lng } : null);
       if (!place) { errors.push({ line: r.line, reason: "unresolved" }); continue; }
       // the future can never be history: a "completed" future date becomes planned
       items.push({ place, visit: { kind: r.visitKind, status: r.status === "completed" && isFutureDate(r.start) ? "planned" : r.status, start: r.start, end: r.end, rating: r.rating, notes: r.notes } });

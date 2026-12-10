@@ -15,3 +15,6 @@
 - Perf (Lighthouse, production build, Edge): mobile 85-93, desktop 97, a11y/SEO 100, best-practices 96, LCP 0.8 s.
 - Added: SVG country flags (`country-flag-icons`) in search, places list and place panel; sonar-style ping on the selected place; white-ringed pins for your places. City dataset now also includes admin seats ≥30k (e.g. Venice): 5,292 cities. `examples/` holds an importable itinerary.
 - Added: visited countries are painted with their flag stretched over their shape (canvas texture per landmass, mercator and globe); toggle "Banderas en países visitados" in Layers. Planned/wishlist stay plain colour.
+- Added: red-drop style pins with the city name on the map (labels appear from zoom 3.2; pins colour follows the place state); "Build from my visits" creates a chronological trip from dated visits in a date range.
+- Mobile UX: bottom sheet is compact (46%) by default, expands by tap/swipe on its handle and closes by swiping down; the map frames all your places on first load and via a new "show all my places" button; places selected from the sheet stay visible above it; pins scale with zoom.
+- CSV import: rows with explicit lat/lng create places missing from the bundled city list (kind city/custom); invalid or half coordinates are rejected, never guessed.

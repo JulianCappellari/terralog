@@ -54,6 +54,15 @@ select option { background: var(--panel-solid); color: var(--fg); }
 .maplibregl-ctrl-attrib a { color: var(--muted) !important; }
 .maplibregl-ctrl-bottom-left, .maplibregl-ctrl-bottom-right { z-index: 5; }
 
+/* city pins + names on the map */
+.tl-pin { position: relative; display: block; cursor: pointer; line-height: 0; filter: drop-shadow(0 2px 3px rgba(0,0,0,.45)); }
+.tl-pin svg { transform: scale(var(--pin-scale, 1)); transform-origin: 50% 100%; transition: transform .15s; }
+.tl-pin:hover svg { transform: scale(calc(var(--pin-scale, 1) * 1.12)); }
+.tl-pin:hover { z-index: 2; }
+.tl-label { position: absolute; left: 50%; top: 100%; transform: translateX(-50%); margin-top: 2px; white-space: nowrap; pointer-events: none; font-size: 11px; font-weight: 600; line-height: 1.2; color: var(--fg);
+  text-shadow: 0 0 2px var(--bg), 0 0 2px var(--bg), 0 0 4px var(--bg), 0 0 6px var(--bg); }
+[data-labels="0"] .tl-label { display: none; }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }

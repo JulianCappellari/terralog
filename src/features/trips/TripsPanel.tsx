@@ -9,7 +9,7 @@ import { tripToGPX, tripToKML } from "@/domain/exchange/exchange";
 import { ArrowDown, ArrowLeft, ArrowUp, Copy, Pause, Play, Plus, Route, Trash2, Wand2, X } from "lucide-react";
 import { useAtlas, type Target } from "@/store/atlas";
 import { ensurePlace } from "@/application/repository";
-import { duplicateTrip, makeStop, makeTrip, moveStop, optimizeOrder, totalEstimatedKm, tripCountries, transportSchema, tripStatusSchema, type Trip } from "@/domain/trips/trips";
+import { duplicateTrip, makeStop, makeTrip, tripFromVisits, moveStop, optimizeOrder, totalEstimatedKm, tripCountries, transportSchema, tripStatusSchema, type Trip } from "@/domain/trips/trips";
 import { kmToMiles } from "@/domain/geo/geodesy";
 import { SearchBox } from "@/features/search/SearchBox";
 import { useTripGeometry } from "./useTripGeometry";
@@ -19,10 +19,14 @@ const field = "h-9 w-full min-w-0 rounded-lg border border-[color:var(--line)] b
 
 export function TripsPanel() {
   const t = useTranslations("trips");
-  const { trips, activeTripId, locale } = useAtlas();
+  const { trips, activeTripId, locale, visits } = useAtlas();
   const { setActiveTrip, saveTrip } = useAtlas.getState();
   const [name, setName] = useState("");
   const [creating, setCreating] = useState(false);
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const [fromName, setFromName] = useState("");
+  const preview = useMemo(() => tripFromVisits("preview", visits, { from: from || null, to: to || null }), [visits, from, to]);
   const trip = trips.find((x) => x.id === activeTripId) ?? null;
 
   const byYear = useMemo(() => {
@@ -45,6 +49,13 @@ export function TripsPanel() {
     } catch { toast.error(t("name")); }
   }
 
+  async function fromVisits(e: React.FormEvent) {
+    e.preventDefault();
+    const tr = tripFromVisits(fromName.trim() || t("fromVisitsDefault"), visits, { from: from || null, to: to || null });
+    if (!tr) return;
+    try { await saveTrip(tr); setActiveTrip(tr.id); } catch (err) { notifyError(err); }
+  }
+
   return (
     <div className="flex h-full min-h-0 flex-col p-4">
       <div className="mb-3 flex items-center justify-between">
@@ -55,6 +66,18 @@ export function TripsPanel() {
         <form onSubmit={create} className="mb-3 flex gap-2">
           <input autoFocus aria-label={t("name")} placeholder={t("name")} maxLength={120} className={field} value={name} onChange={(e) => setName(e.target.value)} />
           <button type="submit" disabled={!name.trim()} className="h-9 rounded-lg bg-[color:var(--accent)] px-3 text-sm font-semibold text-[color:var(--on-accent)] disabled:opacity-50">{t("create")}</button>
+        </form>
+      )}
+      {visits.some((v) => v.start) && (
+        <form onSubmit={fromVisits} aria-label={t("fromVisits")} className="mb-3 space-y-2 rounded-2xl border border-[color:var(--line)] bg-[color:var(--panel-hi)] p-3">
+          <p className="text-sm font-medium">{t("fromVisits")}</p>
+          <p className="text-xs text-[color:var(--muted)]">{t("fromVisitsHint")}</p>
+          <div className="grid grid-cols-2 gap-2">
+            <label className="text-xs text-[color:var(--muted)]">{t("from")}<input type="date" className={field} value={from} onChange={(e) => setFrom(e.target.value)} /></label>
+            <label className="text-xs text-[color:var(--muted)]">{t("to")}<input type="date" className={field} value={to} onChange={(e) => setTo(e.target.value)} /></label>
+          </div>
+          <input aria-label={t("name")} placeholder={t("fromVisitsDefault")} maxLength={120} className={field} value={fromName} onChange={(e) => setFromName(e.target.value)} />
+          <button type="submit" disabled={!preview} className="h-9 w-full rounded-lg bg-[color:var(--accent)] px-3 text-sm font-semibold text-[color:var(--on-accent)] disabled:opacity-50">{preview ? t("fromVisitsGo", { n: preview.stops.length }) : t("fromVisitsNone")}</button>
         </form>
       )}
       {trips.length === 0 ? <p className="rounded-xl border border-dashed border-[color:var(--line)] p-4 text-sm text-[color:var(--muted)]">{t("empty")}</p> : (

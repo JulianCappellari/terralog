@@ -458,3 +458,76 @@ test("visited countries are filled with their flag; the layer toggle removes it;
   await expect.poll(count, { timeout: 15_000 }).toBeGreaterThan(0);
   expect(errs.filter((e) => /Content Security Policy|Refused|Connecting to/.test(e))).toEqual([]);
 });
+
+test("city pins carry the name; clicking a pin opens the place", async ({ page }) => {
+  await searchAndOpen(page, "barcelona", "Barcelona España");
+  await logVisit(page, "2024");
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(() => !!(window as unknown as { __terralogMap?: { getZoom(): number } }).__terralogMap);
+  await page.evaluate(() => (window as unknown as { __terralogMap: { jumpTo(o: object): void } }).__terralogMap.jumpTo({ center: [2.17, 41.38], zoom: 5 }));
+  const pin = page.locator(".tl-pin", { hasText: "Barcelona" });
+  await expect(pin).toBeVisible();
+  await expect(pin.locator(".tl-label")).toBeVisible();
+  await pin.locator("svg").click();
+  await expect(page.getByRole("complementary").getByRole("heading", { name: /Barcelona/ })).toBeVisible();
+});
+
+test("build a trip from visits: real itinerary CSV → 12 stops in date order", async ({ page }) => {
+  page.on("dialog", (d) => void d.accept());
+  await page.getByRole("button", { name: "Ajustes" }).first().click();
+  await page.getByLabel("Importar visitas (CSV)").setInputFiles("examples/itinerario-europa-2025-2026.csv");
+  await expect(page.getByText("12 visitas importadas")).toBeVisible({ timeout: 15_000 });
+  await page.getByRole("button", { name: "Viajes" }).first().click();
+  const form = page.getByRole("form", { name: "Armar desde mis visitas" });
+  await form.getByLabel("Desde").fill("2025-12-01");
+  await form.getByLabel("Hasta").fill("2026-01-31");
+  await form.getByLabel("Nombre del viaje").fill("Europa 2025-26");
+  await form.getByRole("button", { name: "Armar viaje con 12 paradas" }).click();
+  await expect(page.locator("input[value=\"Europa 2025-26\"]")).toBeVisible();
+  const stops = page.locator("section[aria-labelledby=stops-h] ol > li");
+  await expect(stops).toHaveCount(12);
+  await expect(stops.first()).toContainText("Madrid", { timeout: 15_000 });
+  await expect(stops.nth(1)).toContainText("Barcelona", { timeout: 15_000 });
+  await expect(stops.last()).toContainText("Madrid", { timeout: 15_000 });
+});
+
+test.describe("phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  test("bottom sheet: compact by default, expands/collapses by handle, swipe down closes; 'show all my places' frames them", async ({ page }) => {
+    page.on("dialog", (d) => void d.accept());
+    await page.getByRole("button", { name: "Ajustes" }).last().click();
+    await page.getByLabel("Importar visitas (CSV)").setInputFiles("examples/itinerario-europa-2025-2026.csv");
+    await expect(page.getByText("12 visitas importadas")).toBeVisible({ timeout: 15_000 });
+    await page.getByRole("button", { name: "Estadísticas" }).last().click();
+    const sheet = page.getByRole("complementary");
+    const h = async () => (await sheet.boundingBox())!.height;
+    const compact = await h();
+    expect(compact).toBeLessThan(844 * 0.5);
+    await page.getByRole("button", { name: "Expandir panel" }).click();
+    await expect.poll(h).toBeGreaterThan(844 * 0.8);
+    await page.getByRole("button", { name: "Reducir panel" }).click();
+    await expect.poll(h).toBeLessThan(844 * 0.5);
+    // swipe down on the handle closes it
+    const hb = (await page.getByRole("button", { name: "Expandir panel" }).boundingBox())!;
+    await page.mouse.move(hb.x + hb.width / 2, hb.y + 10); await page.mouse.down(); await page.mouse.move(hb.x + hb.width / 2, hb.y + 120, { steps: 6 }); await page.mouse.up();
+    await expect(sheet).toHaveCount(0);
+    // the framing button puts every pin inside the visible map
+    await page.getByRole("button", { name: "Ver todos mis lugares" }).click();
+    await page.waitForTimeout(2000);
+    const pins = await page.locator(".tl-pin").evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= 390 && r.top >= 0 && r.bottom <= 844; }));
+    expect(pins.length).toBe(11);
+    expect(pins.every(Boolean)).toBe(true);
+  });
+});
+
+test("CSV: a place missing from the city list is created only when the row gives explicit coordinates", async ({ page }) => {
+  page.on("dialog", (d) => void d.accept());
+  await page.getByRole("button", { name: "Ajustes" }).first().click();
+  const csv = "place,kind,country_iso2,lat,lng,visit_kind,status\nBayahibe,city,DO,18.3667,-68.8333,visit,completed\nLugarInventado,,,,,visit,completed\nMalCoord,city,DO,95,10,visit,completed\n";
+  await page.getByLabel("Importar visitas (CSV)").setInputFiles({ name: "c.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
+  await expect(page.getByText("1 visitas importadas, 2 filas omitidas")).toBeVisible({ timeout: 15_000 });
+  await page.getByRole("button", { name: "Lugares" }).first().click();
+  const list = page.getByRole("list", { name: /Lista de lugares/ });
+  await expect(list.getByRole("listitem")).toHaveCount(1);
+  await expect(list).toContainText("Bayahibe");
+});

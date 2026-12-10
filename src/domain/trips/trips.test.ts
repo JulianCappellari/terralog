@@ -62,3 +62,25 @@ describe("optimizeOrder (NN + 2-opt heuristic)", () => {
     expect(optimizeOrder([[0, 0], [1, 1]])).toEqual([0, 1]);
   });
 });
+
+import { tripFromVisits } from "./trips";
+describe("tripFromVisits", () => {
+  const A = "11111111-1111-4111-8111-111111111111", B = "22222222-2222-4222-8222-222222222222";
+  const v = (placeId: string, status: string, y: number, m: number, d: number, kind = "visit") => ({ placeId, kind, status, start: { year: y, month: m, day: d }, end: null });
+  it("orders stops chronologically, ignores transit/cancelled/undated, respects the range", () => {
+    const visits = [v(B, "completed", 2026, 1, 3), v(A, "completed", 2025, 12, 30), v(A, "completed", 2025, 12, 31, "transit"), { placeId: A, kind: "visit", status: "cancelled", start: { year: 2025, month: 12, day: 31 }, end: null }, { placeId: A, kind: "visit", status: "completed", start: null, end: null }];
+    const t = tripFromVisits("Europa", visits, { from: "2025-12-01", to: "2026-01-31" })!;
+    expect(t.stops.map((s) => s.placeId)).toEqual([A, B]);
+    expect(t.status).toBe("finished");
+    expect(t.start).toEqual({ year: 2025, month: 12, day: 30 });
+    expect(tripFromVisits("x", visits, { from: "2027-01-01", to: null })).toBeNull();
+  });
+  it("is only 'planned' when some visit is still planned", () => {
+    expect(tripFromVisits("p", [v(A, "completed", 2026, 1, 1), v(B, "planned", 2026, 2, 1)], { from: null, to: null })!.status).toBe("planned");
+  });
+  it("same-day starts are ordered by end date, whatever the input order", () => {
+    const a = { ...v(A, "completed", 2025, 12, 13), end: { year: 2025, month: 12, day: 13 } };
+    const b = { ...v(B, "completed", 2025, 12, 13), end: { year: 2025, month: 12, day: 16 } };
+    for (const input of [[a, b], [b, a]]) expect(tripFromVisits("t", input, { from: null, to: null })!.stops.map((s) => s.placeId)).toEqual([A, B]);
+  });
+});

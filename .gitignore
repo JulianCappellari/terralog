@@ -47,3 +47,5 @@ next-env.d.ts
 # Lighthouse output (large, regenerable) and temporary Edge profiles
 /lighthouse-reports/
 .lh-profile-*
+examples/mi-atlas.json
+examples/mi-atlas.csv

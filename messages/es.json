@@ -30,7 +30,8 @@
     "north": "Orientar al norte",
     "locate": "Mapa del mundo",
     "loadError": "No se pudo iniciar el mapa (WebGL no disponible).",
-    "labelNote": "Sin clave de MapTiler el mapa base no muestra etiquetas."
+    "labelNote": "Sin clave de MapTiler el mapa base no muestra etiquetas.",
+    "fitMine": "Ver todos mis lugares"
   },
   "layers": {
     "countries": "Países",
@@ -170,6 +171,7 @@
       "kind": "tipo inválido",
       "status": "estado inválido",
       "rating": "valoración inválida",
+      "coords": "coordenadas inválidas (hacen falta lat y lng válidas)",
       "unresolved": "lugar no encontrado"
     },
     "backupError": {
@@ -200,7 +202,9 @@
     "error": "Ocurrió un error",
     "retry": "Reintentar",
     "skip": "Saltar al contenido",
-    "dismiss": "Cerrar"
+    "dismiss": "Cerrar",
+    "expand": "Expandir panel",
+    "collapse": "Reducir panel"
   },
   "continents": {
     "africa": "África",
@@ -266,7 +270,14 @@
     "saved": "Viaje guardado",
     "tripName": "Nombre",
     "exportGpx": "Exportar GPX",
-    "exportKml": "Exportar KML"
+    "exportKml": "Exportar KML",
+    "fromVisits": "Armar desde mis visitas",
+    "fromVisitsHint": "Crea un viaje con tus visitas con fecha, en orden cronológico. Dejá las fechas vacías para usar todas.",
+    "from": "Desde",
+    "to": "Hasta",
+    "fromVisitsDefault": "Viaje desde mis visitas",
+    "fromVisitsGo": "Armar viaje con {n} paradas",
+    "fromVisitsNone": "No hay visitas en ese rango"
   },
   "passport": {
     "title": "Pasaporte digital",

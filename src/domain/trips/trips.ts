@@ -190,3 +190,35 @@ export function optimizeOrder(points: LngLat[]): number[] {
 export const pathLength = (pts: LngLat[], order: number[]) => order.slice(1).reduce((s, v, i) => s + haversineKm(pts[order[i]], pts[v]), 0);
 
 export type { PartialDate };
+
+const startKey = (d: PartialDate) => d.year * 10000 + (d.month ?? 1) * 100 + (d.day ?? 1);
+const endKey = (d: PartialDate) => d.year * 10000 + (d.month ?? 12) * 100 + (d.day ?? 31);
+
+/**
+ * Builds a trip from existing visits whose start date falls in [from, to] (inclusive, YYYY-MM-DD strings or null = open).
+ * Stops follow chronological order (same start: earlier end first, then place id, so the result never depends on storage order); transit and cancelled visits and undated visits are left out.
+ * Nothing is invented: every stop is an existing visit, and the trip is "finished" only if all of them are completed.
+ */
+export function tripFromVisits(
+  name: string,
+  visits: Array<{ placeId: string; kind: string; status: string; start: PartialDate | null; end: PartialDate | null }>,
+  range: { from: string | null; to: string | null },
+  now = Date.now(),
+): Trip | null {
+  const parse = (s: string | null) => (s ? Number(s.replaceAll("-", "")) : null);
+  const lo = parse(range.from), hi = parse(range.to);
+  const picked = visits
+    .filter((v) => v.start && v.kind !== "transit" && v.status !== "cancelled" && (lo === null || startKey(v.start) >= lo) && (hi === null || startKey(v.start) <= hi))
+    .sort((a, b) => startKey(a.start!) - startKey(b.start!) || endKey(a.end ?? a.start!) - endKey(b.end ?? b.start!) || a.placeId.localeCompare(b.placeId)); // ties: earlier end first, then a stable id order
+  if (!picked.length) return null;
+  const last = picked.reduce((m, v) => Math.max(m, endKey(v.end ?? v.start!)), 0);
+  const lastVisit = picked.find((v) => endKey(v.end ?? v.start!) === last)!;
+  const trip = makeTrip(name, now);
+  return tripSchema.parse({
+    ...trip,
+    start: picked[0].start,
+    end: lastVisit.end ?? lastVisit.start,
+    status: picked.every((v) => v.status === "completed") ? "finished" : "planned",
+    stops: picked.map((v) => makeStop(v.placeId, { date: v.start })),
+  });
+}

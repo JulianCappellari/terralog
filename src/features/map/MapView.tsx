@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Map as MapGL, setWorkerUrl, type GeoJSONSource, type Map as MLMap, type StyleSpecification } from "maplibre-gl";
+import { Map as MapGL, Marker, setWorkerUrl, type GeoJSONSource, type Map as MLMap, type StyleSpecification } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useTranslations } from "next-intl";
 import { useAtlas } from "@/store/atlas";
@@ -42,12 +42,14 @@ export default function MapView() {
   const el = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MLMap | null>(null);
   const painter = useRef(createFlagPainter());
+  const pins = useRef(new Map<string, Marker>());
   const readyRef = useRef(false);
   const tipRef = useRef<HTMLDivElement>(null);
   const [failed, setFailed] = useState(false);
   const [ready, setReady] = useState(false);
 
-  const { places, visits, cities, theme, globe, layers, focus, target, trips, activeTripId, playback, panel } = useAtlas();
+  const { places, visits, cities, theme, globe, layers, focus, target, trips, activeTripId, playback, panel, fitTick, hydrated } = useAtlas();
+  const didFit = useRef(false);
   const activeTrip = panel === "trips" ? trips.find((x) => x.id === activeTripId) ?? null : null;
   const { legs } = useTripGeometry(activeTrip);
   const routeGeo = useMemo(() => ({ type: "FeatureCollection" as const, features: legs.flatMap((l) => pathAt([l], 1).drawn.map((c) => ({ type: "Feature" as const, properties: { mode: l.mode }, geometry: { type: "LineString" as const, coordinates: c } }))) }), [legs]);
@@ -128,7 +130,7 @@ export default function MapView() {
       mine.push("#e2e8f0");
       map.addLayer({
         id: "my-places", type: "circle", source: SRC_MINE,
-        paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 1, 4, 8, 7, 12, 9], "circle-color": mine as never, "circle-stroke-width": 2.5, "circle-stroke-color": "#ffffff" },
+        paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 1, 4, 8, 7, 12, 9], "circle-color": mine as never, "circle-opacity": 0, "circle-stroke-opacity": 0, "circle-stroke-width": 0 },
       });
     }
     if (!map.getSource(SRC_SEL)) map.addSource(SRC_SEL, { type: "geojson", data: latest.current.selGeo });
@@ -276,6 +278,41 @@ export default function MapView() {
     if (!map || !ready) return;
     (map.getSource(SRC_SEL) as GeoJSONSource | undefined)?.setData(selGeo);
   }, [selGeo, ready]);
+  // Map pins with the city name. DOM markers: the offline base style has no glyphs for symbol labels.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready) return;
+    const container = map.getContainer();
+    const setLabels = () => { const z = map.getZoom(); container.dataset.labels = z >= 3.2 ? "1" : "0"; container.style.setProperty("--pin-scale", String(Math.max(0.5, Math.min(1, 0.45 + z * 0.12)))); };
+    setLabels();
+    map.on("zoom", setLabels);
+    return () => { map.off("zoom", setLabels); };
+  }, [ready]);
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready) return;
+    const live = pins.current;
+    const want = new Map(mineGeo.features.filter((f) => layers.mine && f.properties.s !== "none").map((f) => [f.properties.id, f]));
+    for (const [id, m] of [...live]) if (!want.has(id)) { m.remove(); live.delete(id); }
+    const palette = PALETTES[theme].state;
+    for (const [id, f] of want) {
+      const color = (palette as Record<string, string>)[f.properties.s] ?? "#e2e8f0";
+      const old = live.get(id);
+      if (old) { old.setLngLat(f.geometry.coordinates as [number, number]); const el = old.getElement(); el.style.setProperty("--pin", color); (el.querySelector(".tl-label") as HTMLElement).textContent = f.properties.n; continue; }
+      const el = document.createElement("div"); // decorative: the places list is the accessible equivalent
+      el.setAttribute("aria-hidden", "true"); el.className = "tl-pin"; el.style.setProperty("--pin", color);
+      el.innerHTML = '<svg viewBox="0 0 24 32" width="26" height="34" aria-hidden="true"><path d="M12 0C5.4 0 0 5.4 0 12c0 9 12 20 12 20s12-11 12-20C24 5.4 18.6 0 12 0z" fill="var(--pin)" stroke="rgba(0,0,0,.35)" stroke-width="1"/><circle cx="12" cy="12" r="4.6" fill="#fff"/></svg><span class="tl-label"></span>';
+      (el.querySelector(".tl-label") as HTMLElement).textContent = f.properties.n;
+      el.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        const st = useAtlas.getState();
+        const mine = st.places.find((p) => p.entityId === id);
+        if (mine) st.select({ entityId: mine.entityId, kind: mine.kind, name: mine.name, countryIso2: mine.countryIso2, lat: mine.lat, lng: mine.lng });
+      });
+      live.set(id, new Marker({ element: el, anchor: "bottom" }).setLngLat(f.geometry.coordinates as [number, number]).addTo(map));
+    }
+  }, [mineGeo, layers.mine, theme, ready]);
+  useEffect(() => () => { for (const m of pins.current.values()) m.remove(); pins.current.clear(); }, []);
   // Sonar-style ping on the selected place (skipped with prefers-reduced-motion).
   useEffect(() => {
     const map = mapRef.current;
@@ -325,12 +362,35 @@ export default function MapView() {
     map.fitBounds([[b.w, b.s], [b.e, b.n]], { padding: { top: 80, bottom: wide ? 80 : 360, left: 80, right: wide ? 420 : 60 }, maxZoom: 6, duration: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 1200 });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tripId, ready, legs.length]);
+  // Frame the user's places: once on first load (no saved camera) and whenever the "show all my places" button is pressed.
+  const frameMine = (animate: boolean) => {
+    const map = mapRef.current;
+    if (!map) return;
+    const pts = mineGeo.features.map((f) => f.geometry.coordinates as [number, number]);
+    if (!pts.length) return;
+    const b = pts.reduce((a, [x, y]) => ({ w: Math.min(a.w, x), e: Math.max(a.e, x), s: Math.min(a.s, y), n: Math.max(a.n, y) }), { w: 180, e: -180, s: 90, n: -90 });
+    const wide = window.innerWidth >= 768;
+    const open = useAtlas.getState().panel !== "none";
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    map.fitBounds([[b.w, b.s], [b.e, b.n]], { padding: { top: 90, bottom: wide ? 60 : open ? Math.round(window.innerHeight * 0.45) : 110, left: 50, right: wide ? (open ? 420 : 60) : 74 }, maxZoom: 6, duration: animate && !reduce ? 1200 : 0 });
+  };
+  useEffect(() => {
+    if (!ready || !hydrated || didFit.current) return;
+    didFit.current = true;
+    if (!useAtlas.getState().camera) frameMine(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, hydrated]);
+  useEffect(() => {
+    if (fitTick > 0) frameMine(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fitTick]);
   // fly requests
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !focus) return;
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const opts = { center: [focus.lng, focus.lat] as [number, number], zoom: focus.zoom };
+    // on phones the bottom sheet covers the lower part of the map: keep the target in the visible top part
+    const opts = { center: [focus.lng, focus.lat] as [number, number], zoom: focus.zoom, padding: { top: 0, left: 0, right: 0, bottom: window.innerWidth < 768 ? Math.round(window.innerHeight * 0.4) : 0 } };
     if (reduce) map.jumpTo(opts); else map.flyTo({ ...opts, essential: false, duration: 1600 });
   }, [focus]);
 

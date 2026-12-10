@@ -30,7 +30,8 @@
     "north": "Reset north",
     "locate": "World map",
     "loadError": "The map could not start (WebGL unavailable).",
-    "labelNote": "Without a MapTiler key the base map shows no labels."
+    "labelNote": "Without a MapTiler key the base map shows no labels.",
+    "fitMine": "Show all my places"
   },
   "layers": {
     "countries": "Countries",
@@ -170,6 +171,7 @@
       "kind": "invalid kind",
       "status": "invalid status",
       "rating": "invalid rating",
+      "coords": "invalid coordinates (valid lat and lng are both required)",
       "unresolved": "place not found"
     },
     "backupError": {
@@ -200,7 +202,9 @@
     "error": "Something went wrong",
     "retry": "Retry",
     "skip": "Skip to content",
-    "dismiss": "Dismiss"
+    "dismiss": "Dismiss",
+    "expand": "Expand panel",
+    "collapse": "Collapse panel"
   },
   "continents": {
     "africa": "Africa",
@@ -266,7 +270,14 @@
     "saved": "Trip saved",
     "tripName": "Name",
     "exportGpx": "Export GPX",
-    "exportKml": "Export KML"
+    "exportKml": "Export KML",
+    "fromVisits": "Build from my visits",
+    "fromVisitsHint": "Creates a trip from your dated visits in chronological order. Leave the dates empty to use all of them.",
+    "from": "From",
+    "to": "To",
+    "fromVisitsDefault": "Trip from my visits",
+    "fromVisitsGo": "Build trip with {n} stops",
+    "fromVisitsNone": "No visits in that range"
   },
   "passport": {
     "title": "Digital passport",
