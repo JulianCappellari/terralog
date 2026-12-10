@@ -4,9 +4,17 @@
  * - Navigations: network-first, falling back to the cached app shell so the app opens offline.
  * User data lives in IndexedDB and is unaffected by this cache.
  */
-const VERSION = "v1";
+const VERSION = "v2";
+const MAX_ASSETS = 150; // hashed build chunks pile up across deploys; keep only the most recent entries
 const SHELL = `terralog-shell-${VERSION}`;
 const ASSETS = `terralog-assets-${VERSION}`;
+
+async function remember(cacheName, req, res, max) {
+  const c = await caches.open(cacheName);
+  await c.put(req, res);
+  const keys = await c.keys(); // insertion order: oldest first
+  if (keys.length > max) await Promise.all(keys.slice(0, keys.length - max).map((k) => c.delete(k)));
+}
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(SHELL).then((c) => c.addAll(["/", "/manifest.webmanifest", "/icons/icon-192.png"])).then(() => self.skipWaiting()));
@@ -33,14 +41,14 @@ self.addEventListener("fetch", (event) => {
   }
 
   if (url.pathname.startsWith("/_next/static/")) { // content-hashed → immutable
-    event.respondWith(caches.open(ASSETS).then(async (c) => (await c.match(req)) || fetch(req).then((res) => { if (res.ok) c.put(req, res.clone()); return res; })));
+    event.respondWith(caches.open(ASSETS).then(async (c) => (await c.match(req)) || fetch(req).then((res) => { if (res.ok) event.waitUntil(remember(ASSETS, req, res.clone(), MAX_ASSETS)); return res; })));
     return;
   }
 
   if (url.pathname.startsWith("/data/") || url.pathname.startsWith("/vendor/") || url.pathname.startsWith("/icons/")) {
     event.respondWith(caches.open(ASSETS).then(async (c) => {
       const hit = await c.match(req);
-      const net = fetch(req).then((res) => { if (res.ok) c.put(req, res.clone()); return res; }).catch(() => hit);
+      const net = fetch(req).then((res) => { if (res.ok) event.waitUntil(remember(ASSETS, req, res.clone(), MAX_ASSETS)); return res; }).catch(() => hit);
       return hit || net;
     }));
   }

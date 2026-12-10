@@ -1,4 +1,4 @@
-import type { PartialDate, UserPlace, Visit } from "../types";
+import { partialDateSchema, type PartialDate, type UserPlace, type Visit } from "../types";
 import type { Trip } from "../trips/trips";
 import type { LngLat } from "../geo/geodesy";
 
@@ -12,11 +12,10 @@ export function parseDate(s: string): PartialDate | null | undefined {
   const m = /^(\d{4})(?:-(\d{1,2})(?:-(\d{1,2}))?)?$/.exec(t);
   if (!m) return undefined; // invalid
   const year = +m[1], month = m[2] ? +m[2] : undefined, day = m[3] ? +m[3] : undefined;
-  if (year < 1800 || year > 2200 || (month !== undefined && (month < 1 || month > 12)) || (day !== undefined && (day < 1 || day > 31))) return undefined;
   const d: PartialDate = { year };
-  if (month) d.month = month;
-  if (day) d.day = day;
-  return d;
+  if (month !== undefined) d.month = month;
+  if (day !== undefined) d.day = day;
+  return partialDateSchema.safeParse(d).success ? d : undefined;
 }
 
 export const xml = (s: string) => s.replace(/[<>&"']/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;", "'": "&apos;" })[c]!).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "");

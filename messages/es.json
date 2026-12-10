@@ -96,7 +96,8 @@
     "errEnd": "La fecha de fin es anterior al inicio",
     "errYear": "Año inválido",
     "errDay": "Día inválido para ese mes",
-    "markCancelled": "Cancelada"
+    "markCancelled": "Cancelada",
+    "errGeneric": "No se pudo guardar la visita. Probá de nuevo."
   },
   "stats": {
     "title": "Tu exploración",
@@ -132,7 +133,8 @@
     "filterWishlist": "Quiero ir",
     "filterFavorite": "Favoritos",
     "visitsCount": "{n, plural, one {# visita} other {# visitas}}",
-    "listLabel": "Lista de lugares (alternativa accesible al mapa)"
+    "listLabel": "Lista de lugares (alternativa accesible al mapa)",
+    "filterText": "Filtrar por nombre o país"
   },
   "settings": {
     "title": "Ajustes",
@@ -153,7 +155,6 @@
     "importFail": "No se pudo restaurar",
     "about": "Acerca de",
     "aboutText": "Mapa base: Natural Earth (dominio público). Ciudades: GeoNames (CC BY 4.0). Países: mledoze/countries (ODbL).",
-    "photosNote": "Las fotos NO se incluyen en el respaldo JSON (solo viven en este dispositivo); no se borran al restaurar.",
     "exportCsv": "Exportar visitas (CSV)",
     "exportGeo": "Exportar lugares (GeoJSON)",
     "importCsv": "Importar visitas (CSV)",
@@ -169,13 +170,36 @@
       "status": "estado inválido",
       "rating": "valoración inválida",
       "unresolved": "lugar no encontrado"
-    }
+    },
+    "backupError": {
+      "json": "El archivo no es un JSON válido",
+      "schema": "El respaldo no tiene el formato esperado",
+      "orphanVisit": "El respaldo tiene una visita sin lugar",
+      "orphanTrip": "El respaldo tiene un viaje con un lugar desconocido",
+      "duplicates": "El respaldo tiene lugares duplicados",
+      "orphanMedia": "El respaldo tiene una foto asociada a algo que no existe"
+    },
+    "exportFail": "No se pudo exportar el respaldo",
+    "persistOk": "Listo: el navegador protegerá tus datos de limpiezas automáticas",
+    "persistNo": "El navegador no concedió la protección (podés reintentar más tarde)",
+    "restoredPhotos": "{n} fotos",
+    "lastBackup": "Último respaldo",
+    "never": "Nunca",
+    "storageUsed": "Espacio usado",
+    "storageProtected": "Protegido contra limpieza",
+    "yes": "Sí",
+    "protect": "Proteger ahora",
+    "includePhotos": "Incluir fotos en el respaldo.",
+    "includePhotosNote": "El archivo será más grande. Sin esta opción las fotos no se incluyen (ni se borran al restaurar).",
+    "otherFormats": "Otros formatos",
+    "credits": "Datos: Natural Earth (dominio público), GeoNames (CC BY 4.0) y mledoze/countries (ODbL). Mapa: MapLibre GL."
   },
   "common": {
     "loading": "Cargando…",
     "error": "Ocurrió un error",
     "retry": "Reintentar",
-    "skip": "Saltar al contenido"
+    "skip": "Saltar al contenido",
+    "dismiss": "Cerrar"
   },
   "continents": {
     "africa": "África",
@@ -427,5 +451,20 @@
       "activities": "Actividades",
       "other": "Otros"
     }
+  },
+  "errors": {
+    "storage": "No se pudo abrir el almacenamiento local de este navegador (¿modo privado o bloqueado?). Podés explorar, pero lo que registres no se guardará.",
+    "unexpected": "Ocurrió un error inesperado. Probá de nuevo; si persiste, exportá un respaldo y recargá la página.",
+    "invalidInput": "Revisá los datos ingresados."
+  },
+  "welcome": {
+    "title": "Bienvenido a TERRALOG",
+    "text": "Tu atlas personal del mundo. Registrá los lugares que conociste y mirá cómo se llena el mapa.",
+    "p1": "Todo se guarda solo en este dispositivo: sin cuentas ni servidores.",
+    "p2": "Buscá una ciudad o un país, o hacé clic en el mapa.",
+    "p3": "¿Ya tenés datos? Restaurá un respaldo o importá un CSV desde Ajustes.",
+    "search": "Buscar un lugar",
+    "import": "Importar datos",
+    "close": "Cerrar bienvenida"
   }
 }

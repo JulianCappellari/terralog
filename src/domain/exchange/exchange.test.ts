@@ -102,3 +102,17 @@ describe("trip expenses", () => {
     expect(() => tripSchema.parse({ ...t, expenses: [{ id: crypto.randomUUID(), label: "x", amount: 1, currency: "euro", category: "other" }] })).toThrow();
   });
 });
+
+import { partialDateSchema, daysInMonth } from "../types";
+describe("calendar validity", () => {
+  it("rejects days that do not exist (incl. leap years)", () => {
+    expect(daysInMonth(2020, 2)).toBe(29); expect(daysInMonth(2019, 2)).toBe(28); expect(daysInMonth(2019, 4)).toBe(30);
+    expect(partialDateSchema.safeParse({ year: 2019, month: 2, day: 31 }).success).toBe(false);
+    expect(partialDateSchema.safeParse({ year: 2019, month: 2, day: 29 }).success).toBe(false);
+    expect(partialDateSchema.safeParse({ year: 2020, month: 2, day: 29 }).success).toBe(true);
+    expect(partialDateSchema.safeParse({ year: 2019, month: 4, day: 31 }).success).toBe(false);
+    expect(partialDateSchema.safeParse({ year: 2019, month: 12, day: 31 }).success).toBe(true);
+    expect(parseDate("2019-02-30")).toBeUndefined();
+    expect(parseDate("2020-02-29")).toEqual({ year: 2020, month: 2, day: 29 });
+  });
+});

@@ -4,6 +4,7 @@ import { userPlaceSchema, visitSchema, type UserPlace, type Visit } from "@/doma
 import { z } from "zod";
 import { tripSchema, type Trip } from "@/domain/trips/trips";
 import { mediaSchema, type MediaMeta } from "@/domain/media/media";
+import { blobToDataUrl, dataUrlToBlob, isImageDataUrl } from "@/infrastructure/blob";
 
 export type NewVisitInputT = NewVisitInput;
 
@@ -135,43 +136,84 @@ export async function assignMediaToPlace(id: string, placeInput: NewPlaceInput):
   return place;
 }
 
-export async function exportBackup(): Promise<string> {
+export async function exportBackup(opts: { photos?: boolean } = {}): Promise<string> {
   const { places, visits, trips } = await loadAll();
-  return JSON.stringify({ app: "terralog", schema: 1, exportedAt: new Date().toISOString(), places, visits, trips }, null, 2);
+  const base = { app: "terralog", schema: 1, exportedAt: new Date().toISOString(), places, visits, trips };
+  if (!opts.photos) return JSON.stringify(base, null, 2);
+  const db = getDb();
+  const metas = await db.media.toArray();
+  const media = [];
+  for (const m of metas) {
+    const full = (await db.mediaData.get(m.id))?.blob;
+    if (!full || !m.thumb) continue;
+    const { thumb, ...meta } = m;
+    media.push({ meta, thumb: await blobToDataUrl(thumb), full: await blobToDataUrl(full) });
+  }
+  return JSON.stringify({ ...base, media }, null, 2);
 }
 
+const backupMediaSchema = z.object({
+  meta: mediaSchema,
+  thumb: z.string().refine(isImageDataUrl, "thumb is not an image"),
+  full: z.string().refine(isImageDataUrl, "full is not an image"),
+});
 const backupSchema = z.object({
   app: z.literal("terralog"),
   schema: z.literal(1),
   places: z.array(userPlaceSchema),
   visits: z.array(visitSchema),
   trips: z.array(tripSchema).default([]),
+  /** present only in backups made with "include photos"; absent → local photos are kept (unlinked if their place is gone) */
+  media: z.array(backupMediaSchema).optional(),
 });
 
 /**
  * Restore replaces local data atomically. It validates everything first (nothing is written if
  * any record is invalid) and rejects visits that reference unknown places.
  */
-export async function restoreBackup(json: string): Promise<{ places: number; visits: number; trips: number }> {
+export type BackupErrorCode = "json" | "schema" | "orphanVisit" | "orphanTrip" | "orphanMedia" | "duplicates";
+/** Carries a machine-readable code so the UI can show a localized message. */
+export class BackupError extends Error {
+  constructor(public code: BackupErrorCode, detail = "") { super(`${code}${detail ? `: ${detail}` : ""}`); this.name = "BackupError"; }
+}
+
+export async function restoreBackup(json: string): Promise<{ places: number; visits: number; trips: number; photos: number }> {
   let raw: unknown;
-  try { raw = JSON.parse(json); } catch { throw new Error("El archivo no es JSON válido"); }
+  try { raw = JSON.parse(json); } catch { throw new BackupError("json"); }
   const parsed = backupSchema.safeParse(raw);
-  if (!parsed.success) throw new Error("Respaldo inválido: " + parsed.error.issues[0]?.message);
-  const { places, visits, trips } = parsed.data;
+  if (!parsed.success) throw new BackupError("schema", parsed.error.issues[0]?.message);
+  const { places, visits, trips, media } = parsed.data;
   const ids = new Set(places.map((p) => p.id));
-  if (visits.some((v) => !ids.has(v.placeId))) throw new Error("Respaldo inválido: visita sin lugar");
-  if (trips.some((t) => t.stops.some((st) => !ids.has(st.placeId)))) throw new Error("Respaldo inválido: viaje con lugar desconocido");
-  if (new Set(places.map((p) => p.entityId)).size !== places.length) throw new Error("Respaldo inválido: lugares duplicados");
+  if (visits.some((v) => !ids.has(v.placeId))) throw new BackupError("orphanVisit");
+  if (trips.some((t) => t.stops.some((st) => !ids.has(st.placeId)))) throw new BackupError("orphanTrip");
+  if (new Set(places.map((p) => p.entityId)).size !== places.length) throw new BackupError("duplicates");
+  const visitIds = new Set(visits.map((v) => v.id)), tripIds = new Set(trips.map((t) => t.id));
+  if (media?.some((m) => (m.meta.placeId && !ids.has(m.meta.placeId)) || (m.meta.visitId && !visitIds.has(m.meta.visitId)) || (m.meta.tripId && !tripIds.has(m.meta.tripId)))) throw new BackupError("orphanMedia");
+  if (media && new Set(media.map((m) => m.meta.id)).size !== media.length) throw new BackupError("duplicates");
+  const restored = media?.map((m) => ({ meta: { ...m.meta, thumb: dataUrlToBlob(m.thumb) }, full: dataUrlToBlob(m.full) }));
   const db = getDb();
-  await db.transaction("rw", db.places, db.visits, db.trips, async () => {
+  await db.transaction("rw", db.places, db.visits, db.trips, db.media, db.mediaData, async () => {
     await db.places.clear();
     await db.visits.clear();
     await db.trips.clear();
     await db.trips.bulkAdd(trips);
     await db.places.bulkAdd(places);
     await db.visits.bulkAdd(visits);
+    if (restored) {
+      await db.media.clear();
+      await db.mediaData.clear();
+      await db.media.bulkAdd(restored.map((m) => m.meta));
+      await db.mediaData.bulkAdd(restored.map((m) => ({ id: m.meta.id, blob: m.full })));
+    } else {
+      // keep local photos but never leave them pointing at records that no longer exist
+      await db.media.toCollection().modify((m) => {
+        if (m.placeId && !ids.has(m.placeId)) m.placeId = null;
+        if (m.visitId && !visitIds.has(m.visitId)) m.visitId = null;
+        if (m.tripId && !tripIds.has(m.tripId)) m.tripId = null;
+      });
+    }
   });
-  return { places: places.length, visits: visits.length, trips: trips.length };
+  return { places: places.length, visits: visits.length, trips: trips.length, photos: restored?.length ?? 0 };
 }
 
 /** Atomic bulk import: either every visit (and any missing place) is written, or nothing. */

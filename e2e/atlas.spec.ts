@@ -305,3 +305,142 @@ test("trip: expenses per currency (no conversion) and GPX export", async ({ page
   await page.getByRole("button", { name: /Gastos/ }).first().click();
   await expect(page.getByRole("region", { name: "Gastos" }).getByRole("listitem")).toHaveCount(2); // persisted
 });
+
+test("backup with photos round-trips; last backup is recorded; invalid file shows a localized error", async ({ page }) => {
+  page.on("dialog", (d) => void d.accept());
+  const png = Buffer.from(await page.evaluate(() => { const c = document.createElement("canvas"); c.width = 60; c.height = 40; const x = c.getContext("2d")!; x.fillStyle = "#ef4444"; x.fillRect(0, 0, 60, 40); return c.toDataURL("image/png").split(",")[1]; }), "base64");
+  await page.getByRole("button", { name: "Fotos" }).first().click();
+  await page.getByTestId("photo-input").setInputFiles({ name: "rojo.png", mimeType: "image/png", buffer: png });
+  await expect(page.getByRole("list", { name: "Fotos" }).getByRole("button")).toHaveCount(1, { timeout: 15_000 });
+
+  await page.getByRole("button", { name: "Ajustes" }).first().click();
+  await expect(page.getByTestId("last-backup")).toHaveText("Nunca");
+  await page.getByLabel(/Incluir fotos en el respaldo/).check();
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: /Exportar respaldo/ }).click()]);
+  const path = (await dl.path())!;
+  const json = JSON.parse(await (await import("node:fs/promises")).readFile(path, "utf8"));
+  expect(json.media).toHaveLength(1);
+  expect(json.media[0].full).toMatch(/^data:image\/jpeg;base64,/);
+  await expect(page.getByTestId("last-backup")).not.toHaveText("Nunca");
+
+  // delete the photo, then restore everything from the file
+  await page.getByRole("button", { name: "Fotos" }).first().click();
+  await page.getByRole("button", { name: /Abrir foto: rojo.png/ }).click();
+  const dlg = page.getByRole("dialog");
+  await dlg.getByRole("button", { name: "Eliminar foto" }).click();
+  await dlg.getByRole("alertdialog").getByRole("button", { name: "Eliminar foto" }).click();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("list", { name: "Fotos" })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Ajustes" }).first().click();
+  await page.getByLabel("Restaurar respaldo").setInputFiles(path);
+  await expect(page.getByText(/1 fotos/)).toBeVisible({ timeout: 15_000 });
+  await page.getByRole("button", { name: "Fotos" }).first().click();
+  await expect(page.getByRole("list", { name: "Fotos" }).getByRole("button")).toHaveCount(1);
+
+  await page.getByRole("button", { name: "Ajustes" }).first().click();
+  await page.getByLabel("Restaurar respaldo").setInputFiles({ name: "bad.json", mimeType: "application/json", buffer: Buffer.from("{nope") });
+  await expect(page.getByText(/El archivo no es un JSON válido/)).toBeVisible();
+});
+
+test("first run: welcome card, dismissed for good; hidden once there is data", async ({ page }) => {
+  const card = page.getByRole("region", { name: "Bienvenido a TERRALOG" });
+  await expect(card).toBeVisible({ timeout: 8000 });
+  await expect(card).toContainText("sin cuentas ni servidores");
+  await card.getByRole("button", { name: "Cerrar bienvenida" }).click();
+  await expect(card).toHaveCount(0);
+  await page.reload();
+  await page.waitForFunction(() => !!(window as unknown as { __terralogMap?: unknown }).__terralogMap);
+  await expect(page.getByRole("region", { name: "Bienvenido a TERRALOG" })).toHaveCount(0);
+});
+
+test("welcome 'Buscar un lugar' focuses the search; any data hides the card", async ({ page }) => {
+  await page.getByRole("button", { name: "Buscar un lugar" }).click({ timeout: 8000 });
+  await expect(page.getByRole("combobox", { name: "Buscar lugares" })).toBeFocused();
+  await searchAndOpen(page, "francia", "Francia");
+  await page.getByRole("button", { name: "Favorito" }).click();
+  await page.keyboard.press("Escape"); // closes the place panel
+  await expect(page.getByRole("region", { name: "Bienvenido a TERRALOG" })).toHaveCount(0);
+});
+
+test("first run follows the browser language (English)", async ({ browser }) => {
+  const ctx = await browser.newContext({ locale: "en-US", baseURL: "http://localhost:3100" });
+  const page = await ctx.newPage();
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "Settings" }).first()).toBeVisible();
+  await expect(page.getByRole("region", { name: "Welcome to TERRALOG" })).toBeVisible({ timeout: 8000 });
+  await ctx.close();
+});
+
+test("Esc closes the side panel; places list filters by name or country", async ({ page }) => {
+  for (const [q, label] of [["barcelona", "Barcelona España"], ["lisbon", "Lisbon Portugal"]] as const) {
+    await searchAndOpen(page, q, label);
+    await page.getByRole("button", { name: "Favorito" }).click();
+  }
+  await page.getByRole("button", { name: "Lugares" }).first().click();
+  const list = page.getByRole("list", { name: /Lista de lugares/ });
+  await expect(list.getByRole("listitem")).toHaveCount(2);
+  const filter = page.getByLabel("Filtrar por nombre o país");
+  await filter.fill("portu"); // matches the country name, accent/case-insensitive
+  await expect(list.getByRole("listitem")).toHaveCount(1);
+  await expect(list).toContainText("Lisbon");
+  await filter.fill("BARCE");
+  await expect(list).toContainText("Barcelona");
+  await filter.fill("zzz");
+  await expect(page.getByText("Todavía no guardaste lugares.")).toBeVisible();
+  await page.locator("main").click({ position: { x: 300, y: 400 } }); // leave the input
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("complementary")).toHaveCount(0);
+});
+
+test("map hover shows the city name, or the country name away from cities", async ({ page }) => {
+  await page.waitForFunction(() => !!(window as unknown as { __terralogMap?: unknown }).__terralogMap);
+  await page.waitForTimeout(1500);
+  type M = { setProjection(p: { type: string }): void; jumpTo(o: object): void; project(l: [number, number]): { x: number; y: number }; getContainer(): HTMLElement };
+  await page.evaluate(() => { const m = (window as unknown as { __terralogMap: M }).__terralogMap; m.setProjection({ type: "mercator" }); m.jumpTo({ center: [-3.7, 40.4], zoom: 4 }); });
+  await page.waitForTimeout(1200);
+  const at = (lng: number, lat: number) => page.evaluate(([a, b]) => { const m = (window as unknown as { __terralogMap: M }).__terralogMap; const p = m.project([a, b]); const r = m.getContainer().getBoundingClientRect(); return { x: r.left + p.x, y: r.top + p.y }; }, [lng, lat]);
+  const tip = page.locator("main div.pointer-events-none").filter({ hasText: /^(Madrid|España)$/ });
+  let pt = await at(-3.7, 40.4);
+  await page.mouse.move(pt.x - 5, pt.y - 5); await page.mouse.move(pt.x, pt.y); await page.mouse.move(pt.x + 1, pt.y + 1);
+  await expect(tip).toHaveText("Madrid");
+  pt = await at(-5.5, 39.3); // inland Extremadura/Castilla: no reference city nearby
+  await page.mouse.move(pt.x - 4, pt.y - 4); await page.mouse.move(pt.x, pt.y);
+  await expect(tip).toHaveText("España");
+});
+
+test("lightbox is a real modal: focus trapped, Esc closes, focus returns to the opener", async ({ page }) => {
+  const png = Buffer.from(await page.evaluate(() => { const c = document.createElement("canvas"); c.width = 40; c.height = 40; return c.toDataURL("image/png").split(",")[1]; }), "base64");
+  await page.getByRole("button", { name: "Fotos" }).first().click();
+  await page.getByTestId("photo-input").setInputFiles({ name: "uno.png", mimeType: "image/png", buffer: png });
+  const opener = page.getByRole("button", { name: /Abrir foto: uno.png/ });
+  await expect(opener).toBeVisible({ timeout: 15_000 });
+  await opener.focus(); await page.keyboard.press("Enter");
+  const dlg = page.getByRole("dialog");
+  await expect(dlg).toBeVisible();
+  for (let i = 0; i < 14; i++) { // far more tabs than controls: focus must never leave the dialog
+    await page.keyboard.press("Tab");
+    expect(await page.evaluate(() => !!document.activeElement?.closest('[role="dialog"]'))).toBe(true);
+  }
+  await page.keyboard.press("Escape");
+  await expect(dlg).toHaveCount(0);
+  await expect(opener).toBeFocused();
+  await expect(page.getByRole("complementary")).toHaveCount(1); // Esc closed only the lightbox, not the panel
+});
+
+test("CSV: a 'completed' visit dated in the future is stored as planned and never counts as history", async ({ page }) => {
+  page.on("dialog", (d) => void d.accept());
+  await page.getByRole("button", { name: "Ajustes" }).first().click();
+  await page.getByLabel("Importar visitas (CSV)").setInputFiles({ name: "f.csv", mimeType: "text/csv", buffer: Buffer.from("place,country_iso2,status,start\nTokyo,JP,completed,2099-05\n") });
+  await expect(page.getByText("1 visitas importadas")).toBeVisible({ timeout: 15_000 });
+  await page.getByRole("button", { name: "Estadísticas" }).first().click();
+  await expect(page.getByText("Aún no hay datos")).toBeVisible();
+});
+
+test("search accepts coordinates with decimal commas and hemisphere letters", async ({ page }) => {
+  const box = page.getByRole("combobox", { name: "Buscar lugares" });
+  await box.fill("41,38 2,17");
+  await expect(page.getByRole("option", { name: /41\.3800, 2\.1700/ })).toBeVisible();
+  await box.fill("34.6°S 58.4°O");
+  await expect(page.getByRole("option", { name: /-34\.6000, -58\.4000/ })).toBeVisible();
+});

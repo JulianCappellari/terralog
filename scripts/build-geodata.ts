@@ -5,6 +5,7 @@
 import { writeFileSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { feature } from "topojson-client";
+import { repairGeometry } from "../src/domain/geo/antimeridian";
 
 const require = createRequire(import.meta.url);
 const countriesRaw = require("world-countries") as Array<Record<string, any>>;
@@ -66,7 +67,7 @@ for (const f of fc.features) {
   features.push({
     type: "Feature",
     properties: { iso2: c.iso2, name: c.name.en },
-    geometry: { type: f.geometry.type, coordinates: roundCoords(f.geometry.coordinates) },
+    geometry: (() => { const g = repairGeometry(f.geometry); return { type: g.type, coordinates: roundCoords(g.coordinates) }; })(),
   });
 }
 writeFileSync("public/data/countries.geojson", JSON.stringify({ type: "FeatureCollection", features }));

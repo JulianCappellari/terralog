@@ -59,7 +59,7 @@ describe("restore", () => {
     const json = await exportBackup();
     const db = getDb();
     await db.places.clear(); await db.visits.clear();
-    expect(await restoreBackup(json)).toEqual({ places: 1, visits: 1, trips: 0 });
+    expect(await restoreBackup(json)).toEqual({ places: 1, visits: 1, trips: 0, photos: 0 });
     await expect(restoreBackup("{nope")).rejects.toThrow();
     await expect(restoreBackup(JSON.stringify({ app: "terralog", schema: 1, places: [], visits: [{}] }))).rejects.toThrow();
     expect((await loadAll()).places).toHaveLength(1);
@@ -102,6 +102,24 @@ describe("media", () => {
     await deleteMedia(m.id);
     expect(await getMediaBlob(m.id)).toBeNull();
     expect((await loadAll()).places).toHaveLength(0);
+  });
+  it("restoring a backup without photos keeps local photos but unlinks ones whose place no longer exists", async () => {
+    const { addMedia, assignMediaToPlace, loadMedia, restoreBackup } = await import("./repository");
+    const m = await addMedia({ meta: meta(), thumb: new Blob(["t"]), full: new Blob(["abc"]) });
+    await assignMediaToPlace(m.id, bcn);
+    const emptyBackup = JSON.stringify({ app: "terralog", schema: 1, places: [], visits: [], trips: [] });
+    await restoreBackup(emptyBackup);
+    const [stored] = await loadMedia();
+    expect(stored.id).toBe(m.id); // photo survives
+    expect(stored.placeId).toBeNull(); // but no longer points at a deleted place
+  });
+  it("backup rejects media linked to unknown records and non-image payloads", async () => {
+    const { restoreBackup, BackupError } = await import("./repository");
+    const base = { app: "terralog", schema: 1, places: [], visits: [], trips: [] };
+    const png = "data:image/png;base64,iVBORw0KGgo=";
+    const orphan = { ...meta(), placeId: crypto.randomUUID() };
+    await expect(restoreBackup(JSON.stringify({ ...base, media: [{ meta: orphan, thumb: png, full: png }] }))).rejects.toMatchObject({ code: "orphanMedia" });
+    await expect(restoreBackup(JSON.stringify({ ...base, media: [{ meta: meta(), thumb: "data:text/html;base64,PHNjcmlwdD4=", full: png }] }))).rejects.toBeInstanceOf(BackupError);
   });
   it("rejects invalid metadata", async () => {
     const { addMedia } = await import("./repository");

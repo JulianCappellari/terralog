@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { Check, Heart, Plus, Star, Trash2, Pencil, Bookmark, X } from "lucide-react";
+import { notifyError } from "@/lib/notify";
 import { useAtlas } from "@/store/atlas";
 import { COUNTRY_BY_ISO } from "@/domain/geo/reference";
 import { countsAsHistorical, placeStates } from "@/domain/rules/stats";
@@ -40,7 +41,7 @@ export function PlacePanel() {
   const needsName = isCustom && !target.name.trim();
   const close = () => { select(null); setPanel("none"); };
   const run = async (fn: () => Promise<void>, ok?: string) => {
-    try { await fn(); if (ok) toast.success(ok); } catch (e) { toast.error(e instanceof Error ? e.message : "Error"); }
+    try { await fn(); if (ok) toast.success(ok); } catch (e) { notifyError(e); }
   };
 
   async function save(values: VisitValues) {

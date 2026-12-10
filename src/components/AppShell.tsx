@@ -3,8 +3,9 @@ import dynamic from "next/dynamic";
 import { useEffect } from "react";
 import { useTranslations } from "next-intl";
 import { Toaster } from "sonner";
-import { BarChart3, BookMarked, Camera, Compass, List, Map as MapIcon, Route, Settings } from "lucide-react";
+import { X, BarChart3, BookMarked, Camera, Compass, List, Map as MapIcon, Route, Settings } from "lucide-react";
 import { useAtlas, type Panel } from "@/store/atlas";
+import { Welcome } from "@/features/onboarding/Welcome";
 import { SearchBox } from "@/features/search/SearchBox";
 import { PlacePanel } from "@/features/place/PlacePanel";
 import { cn } from "@/lib/cn";
@@ -45,10 +46,25 @@ export function AppShell() {
     const id = idle ? window.requestIdleCallback(preloadPanels, { timeout: 2000 }) : window.setTimeout(preloadPanels, 1500);
     return () => { if (idle) window.cancelIdleCallback(id); else window.clearTimeout(id); };
   }, []);
+  useEffect(() => {
+    // Esc closes the side panel unless a modal (lightbox) is open or the user is typing in a field.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      const el = e.target as HTMLElement | null;
+      if (el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return;
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+      const s = useAtlas.getState();
+      if (s.panel === "none") return;
+      if (s.panel === "place") s.select(null); else s.setPanel("none");
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   const t = useTranslations();
   const { panel, hydrated, error, theme } = useAtlas();
   const setPanel = useAtlas((s) => s.setPanel);
   const select = useAtlas((s) => s.select);
+  const clearError = useAtlas((s) => s.clearError);
   const open = panel !== "none";
   const go = (p: Panel) => { if (p === "none") select(null); setPanel(p === panel ? "none" : p); };
 
@@ -73,8 +89,14 @@ export function AppShell() {
         <MapView />
         <div className="absolute left-3 right-16 top-3 z-20 max-w-md md:right-auto md:w-[26rem]"><SearchBox /></div>
 
+        <Welcome />
         {!hydrated && <div className="absolute inset-x-0 top-16 z-20 mx-auto w-fit rounded-full bg-[color:var(--panel)] px-4 py-1.5 text-xs backdrop-blur" role="status">{t("common.loading")}</div>}
-        {error && <div role="alert" className="absolute inset-x-3 top-16 z-30 mx-auto max-w-md rounded-xl border border-rose-500/40 bg-rose-950/80 p-3 text-sm text-rose-100">{error}</div>}
+        {error && (
+          <div role="alert" className="absolute inset-x-3 top-16 z-30 mx-auto flex max-w-md items-start gap-2 rounded-xl border border-rose-500/40 bg-rose-950/90 p-3 text-sm text-rose-100">
+            <p className="flex-1">{t(`errors.${error}`)}</p>
+            <button onClick={clearError} aria-label={t("common.dismiss")} className="grid size-6 shrink-0 place-items-center rounded-md hover:bg-white/10"><X className="size-4" aria-hidden /></button>
+          </div>
+        )}
 
         {open && (
           <aside aria-label={t(`nav.${panel === "place" ? "map" : panel}`)} className="absolute inset-x-0 bottom-0 z-20 max-h-[68dvh] min-h-[40dvh] overflow-hidden rounded-t-3xl border border-[color:var(--line)] bg-[color:var(--panel-solid)] shadow-2xl md:inset-x-auto md:bottom-3 md:right-3 md:top-3 md:max-h-none md:min-h-0 md:w-[24rem] md:rounded-3xl">

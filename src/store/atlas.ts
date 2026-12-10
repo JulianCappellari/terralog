@@ -4,7 +4,7 @@ import * as repo from "@/application/repository";
 import { getDb } from "@/infrastructure/db";
 import type { CityRef, UserPlace, Visit } from "@/domain/types";
 import type { CountCriterion } from "@/domain/rules/stats";
-import type { NewPlaceInput, NewVisitInput } from "@/domain/rules/commands";
+import { isFutureDate, type NewPlaceInput, type NewVisitInput } from "@/domain/rules/commands";
 import { planImport, type ImportError } from "@/domain/exchange/exchange";
 import { createResolver } from "@/domain/exchange/resolve";
 import { COUNTRIES } from "@/domain/geo/reference";
@@ -26,7 +26,8 @@ export interface Camera { lng: number; lat: number; zoom: number; bearing: numbe
 
 interface AtlasState {
   hydrated: boolean;
-  error: string | null;
+  /** machine code, translated in the UI: "storage" (IndexedDB unavailable) | "unexpected" */
+  error: "storage" | "unexpected" | null;
   places: UserPlace[];
   visits: Visit[];
   trips: Trip[];
@@ -61,6 +62,11 @@ interface AtlasState {
   editVisit(id: string, patch: Parameters<typeof repo.updateVisit>[1]): Promise<void>;
   removeVisit(id: string): Promise<void>;
   reload(): Promise<void>;
+  clearError(): void;
+  welcomeDismissed: boolean;
+  dismissWelcome(): void;
+  lastBackupAt: number | null;
+  markBackedUp(): Promise<void>;
   openGallery(placeId?: string | null): void;
   addFiles(files: File[], ctx?: { placeId?: string | null }): Promise<{ added: number; rejected: Array<{ name: string; reason: string }> }>;
   setActiveTrip(id: string | null): void;
@@ -68,10 +74,10 @@ interface AtlasState {
   saveTrip(t: Trip): Promise<void>;
   removeTrip(id: string): Promise<void>;
   importCsv(text: string): Promise<{ imported: number; errors: ImportError[]; places: number }>;
-  restore(json: string): Promise<{ places: number; visits: number; trips: number }>;
+  restore(json: string): Promise<{ places: number; visits: number; trips: number; photos: number }>;
 }
 
-const SETTINGS = ["globe", "locale", "theme", "criterion", "units", "layers", "recents"] as const;
+const SETTINGS = ["globe", "locale", "theme", "criterion", "units", "layers", "recents", "lastBackupAt"] as const;
 async function saveSetting(key: string, value: unknown) {
   try { await getDb().settings.put({ key, value }); } catch (e) { console.error("settings", e); }
 }
@@ -108,12 +114,20 @@ export const useAtlas = create<AtlasState>((set, get) => ({
       const patch: Partial<AtlasState> = { places, visits, trips, media, hydrated: true, camera: (s.camera as Camera) ?? null };
       for (const k of SETTINGS) if (s[k] !== undefined) (patch as Record<string, unknown>)[k] = s[k];
       patch.layers = { ...get().layers, ...((s.layers as Partial<LayerToggles>) ?? {}) }; // older saves lack newer toggles
+      patch.welcomeDismissed = s.welcomeDismissed === true;
+      if (s.locale === undefined && typeof navigator !== "undefined" && /^en\b/i.test(navigator.language)) patch.locale = "en"; // first run: follow the browser
       set(patch);
     } catch (e) {
-      set({ hydrated: true, error: e instanceof Error ? e.message : "No se pudo abrir el almacenamiento local" });
+      console.error("init", e);
+      set({ hydrated: true, error: "storage" });
     }
   },
   setCities: (cities) => set({ cities }),
+  clearError: () => set({ error: null }),
+  welcomeDismissed: true, // until hydrated, so the card never flashes for returning users
+  dismissWelcome() { set({ welcomeDismissed: true }); void saveSetting("welcomeDismissed", true); },
+  lastBackupAt: null,
+  async markBackedUp() { const t = Date.now(); set({ lastBackupAt: t }); await saveSetting("lastBackupAt", t); },
   select(t, opts) {
     set({ target: t, panel: t ? "place" : get().panel === "place" ? "none" : get().panel });
     if (t && opts?.fly && t.lat !== null && t.lng !== null) get().flyTo(t.lng, t.lat, t.kind === "country" ? 4 : 8);
@@ -180,7 +194,7 @@ export const useAtlas = create<AtlasState>((set, get) => ({
       const place = await repo.ensurePlace(t);
       await repo.patchPlace(place.id, patch);
       await get().reload();
-    } catch (e) { set({ error: e instanceof Error ? e.message : String(e) }); throw e; }
+    } catch (e) { console.error("mark", e); set({ error: "unexpected" }); throw e; }
   },
   async addVisit(input) {
     const t = get().target;
@@ -205,7 +219,8 @@ export const useAtlas = create<AtlasState>((set, get) => ({
     for (const r of plan.rows) {
       const place = resolve(r.place, r.countryIso2, get().locale);
       if (!place) { errors.push({ line: r.line, reason: "unresolved" }); continue; }
-      items.push({ place, visit: { kind: r.visitKind, status: r.status, start: r.start, end: r.end, rating: r.rating, notes: r.notes } });
+      // the future can never be history: a "completed" future date becomes planned
+      items.push({ place, visit: { kind: r.visitKind, status: r.status === "completed" && isFutureDate(r.start) ? "planned" : r.status, start: r.start, end: r.end, rating: r.rating, notes: r.notes } });
     }
     const res = items.length ? await repo.importVisits(items) : { places: 0, visits: 0 };
     await get().reload();

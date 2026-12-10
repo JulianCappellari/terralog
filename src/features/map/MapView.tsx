@@ -41,6 +41,7 @@ export default function MapView() {
   const el = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MLMap | null>(null);
   const readyRef = useRef(false);
+  const tipRef = useRef<HTMLDivElement>(null);
   const [failed, setFailed] = useState(false);
   const [ready, setReady] = useState(false);
 
@@ -53,7 +54,7 @@ export default function MapView() {
   const countryStates = useMemo(() => countryDisplayStates(places, visits), [places, visits]);
   const cityGeo = useMemo(() => ({
     type: "FeatureCollection" as const,
-    features: cities.map((c) => ({ type: "Feature" as const, properties: { id: c.id, pop: c.population, cap: c.isCapital ? 1 : 0 }, geometry: { type: "Point" as const, coordinates: [c.lng, c.lat] } })),
+    features: cities.map((c) => ({ type: "Feature" as const, properties: { id: c.id, n: c.name, pop: c.population, cap: c.isCapital ? 1 : 0 }, geometry: { type: "Point" as const, coordinates: [c.lng, c.lat] } })),
   }), [cities]);
   const mineGeo = useMemo(() => {
     const features = places.flatMap((p) => {
@@ -61,7 +62,7 @@ export default function MapView() {
       const coords: [number, number] | null = p.kind === "country" ? null : p.lng !== null && p.lat !== null ? [p.lng, p.lat] : country?.centroid ?? null;
       if (!coords) return [];
       const st = primaryState(placeStates(p, visits)) ?? "none";
-      return [{ type: "Feature" as const, properties: { id: p.entityId, s: st }, geometry: { type: "Point" as const, coordinates: coords } }];
+      return [{ type: "Feature" as const, properties: { id: p.entityId, n: p.name, s: st }, geometry: { type: "Point" as const, coordinates: coords } }];
     });
     return { type: "FeatureCollection" as const, features };
   }, [places, visits]);
@@ -218,7 +219,16 @@ export default function MapView() {
     map.on("mousemove", (e) => {
       const f = map.queryRenderedFeatures(e.point, { layers: ["my-places", "ref-cities", "countries-fill"].filter((l) => map.getLayer(l)) });
       map.getCanvas().style.cursor = f.length ? "pointer" : "";
+      const tip = tipRef.current;
+      if (!tip) return;
+      const h = f[0];
+      const name = !h ? "" : h.layer.id === "countries-fill" ? COUNTRY_BY_ISO.get(String(h.properties?.iso2))?.name[useAtlas.getState().locale] ?? "" : String(h.properties?.n ?? "");
+      if (!name) { tip.style.display = "none"; return; }
+      tip.textContent = name;
+      tip.style.display = "block";
+      tip.style.transform = `translate(${Math.min(e.point.x + 14, map.getContainer().clientWidth - tip.offsetWidth - 8)}px, ${e.point.y + 14}px)`;
     });
+    map.on("mouseout", () => { if (tipRef.current) tipRef.current.style.display = "none"; });
     return () => {
       clearTimeout(timer);
       readyRef.current = false;
@@ -296,6 +306,8 @@ export default function MapView() {
   return (
     <div className="absolute inset-0" role="application" aria-label={t("locate")}>
       <div ref={el} className="h-full w-full" data-testid="map" />
+      {/* hover name (mouse only; touch users get the name from the side panel on tap) */}
+      <div ref={tipRef} aria-hidden className="pointer-events-none absolute left-0 top-0 z-10 hidden max-w-56 truncate rounded-lg border border-[color:var(--line)] bg-[color:var(--panel-solid)] px-2 py-1 text-xs shadow-lg" />
       <MapControls
         onZoom={(d) => mapRef.current?.zoomTo(mapRef.current.getZoom() + d, { duration: 250 })}
         onNorth={() => mapRef.current?.easeTo({ bearing: 0, pitch: 0, duration: 400 })}

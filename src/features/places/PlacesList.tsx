@@ -5,6 +5,7 @@ import { useAtlas } from "@/store/atlas";
 import { COUNTRY_BY_ISO } from "@/domain/geo/reference";
 import { placeStates, countsAsHistorical } from "@/domain/rules/stats";
 import { WishlistView } from "@/features/wishlist/WishlistView";
+import { normalize } from "@/domain/search/normalize";
 import { cn } from "@/lib/cn";
 
 type F = "all" | "visited" | "planned" | "wishlist" | "favorite";
@@ -17,14 +18,17 @@ export function PlacesList() {
   const { places, visits, locale } = useAtlas();
   const select = useAtlas((s) => s.select);
   const [f, setF] = useState<F>("all");
+  const [q, setQ] = useState("");
 
   const rows = useMemo(() => places.map((p) => ({ p, s: placeStates(p, visits), n: visits.filter((v) => v.placeId === p.id && countsAsHistorical(v)).length }))
     .filter(({ s }) => f === "all" || (f === "visited" ? s.visited : s[f]))
-    .sort((a, b) => a.p.name.localeCompare(b.p.name, locale)), [places, visits, f, locale]);
+    .filter(({ p }) => !q.trim() || normalize(`${p.name} ${p.countryIso2 ? COUNTRY_BY_ISO.get(p.countryIso2)?.name[locale] ?? "" : ""}`).includes(normalize(q)))
+    .sort((a, b) => a.p.name.localeCompare(b.p.name, locale)), [places, visits, f, q, locale]);
 
   return (
     <div className="flex h-full min-h-0 flex-col p-4">
       <h2 className="mb-3 text-lg font-semibold">{t("title")}</h2>
+      <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("filterText")} aria-label={t("filterText")} className="mb-2 h-9 w-full rounded-xl border border-[color:var(--line)] bg-[color:var(--panel-hi)] px-3 text-sm" />
       <div className="mb-3 flex flex-wrap gap-1.5" role="group">
         {FILTERS.map(([k, label]) => (
           <button key={k} aria-pressed={f === k} onClick={() => setF(k)} className={cn("h-8 rounded-full border px-3 text-xs", f === k ? "border-emerald-500 bg-emerald-500/15 text-[color:var(--ok)]" : "border-[color:var(--line)] hover:bg-[color:var(--panel-hi)]")}>{t(label)}</button>
@@ -42,7 +46,7 @@ export function PlacesList() {
                   <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-[color:var(--panel-hi)] text-xs font-semibold tracking-wider" aria-hidden>{flag}</span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-medium">{p.name}</span>
-                    <span className="block truncate text-xs text-[color:var(--muted)]">{badges.map((b) => tg(b)).join(" · ")}</span>
+                    <span className="block truncate text-xs text-[color:var(--muted)]">{[p.kind !== "country" && p.countryIso2 ? COUNTRY_BY_ISO.get(p.countryIso2)?.name[locale] : null, ...badges.map((b) => tg(b))].filter(Boolean).join(" · ")}</span>
                   </span>
                   {n > 0 && <span className="text-xs tabular-nums text-[color:var(--muted)]">{t("visitsCount", { n })}</span>}
                 </button>

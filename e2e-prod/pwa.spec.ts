@@ -50,3 +50,24 @@ test("PWA: manifest, service worker, and the app opens fully offline with persis
   await expect(page.getByRole("option", { name: /Barcelona España/ }).first()).toBeVisible({ timeout: 15_000 }); // cached cities.json
   await context.setOffline(false);
 });
+
+test("production: SEO endpoints (robots, Open Graph image, social meta) and a calendar-clean map dataset", async ({ page }) => {
+  const robots = await page.request.get("/robots.txt");
+  expect(robots.ok()).toBe(true);
+  expect(await robots.text()).toContain("User-Agent: *");
+  const og = await page.request.get("/opengraph-image");
+  expect(og.ok()).toBe(true);
+  expect(og.headers()["content-type"]).toContain("image/png");
+  await page.goto("/");
+  await expect(page.locator('meta[property="og:title"]')).toHaveAttribute("content", /TERRALOG/);
+  await expect(page.locator('meta[property="og:image"]')).toHaveCount(1);
+  await expect(page.locator('meta[name="description"]')).toHaveAttribute("content", /atlas/i);
+  const geo = await (await page.request.get("/data/countries.geojson")).json();
+  const jump = (g: { type: string; coordinates: number[][][] | number[][][][] }) => {
+    const polys = (g.type === "Polygon" ? [g.coordinates] : g.coordinates) as number[][][][];
+    let m = 0; for (const p of polys) for (const r of p) for (let i = 1; i < r.length; i++) m = Math.max(m, Math.abs(r[i][0] - r[i - 1][0]));
+    return m;
+  };
+  const bad = geo.features.filter((f: { properties: { iso2: string }; geometry: never }) => f.properties.iso2 !== "AQ" && jump(f.geometry) > 180);
+  expect(bad).toHaveLength(0);
+});

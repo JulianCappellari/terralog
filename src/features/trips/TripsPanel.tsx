@@ -1,4 +1,5 @@
 "use client";
+import { notifyError } from "@/lib/notify";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
@@ -82,7 +83,7 @@ export function TripsPanel() {
 
 function TripDetail({ trip, onBack }: { trip: Trip; onBack(): void }) {
   const t = useTranslations("trips");
-  const { places, units, playback } = useAtlas();
+  const { places, units, playback, locale } = useAtlas();
   const { saveTrip, removeTrip, setActiveTrip, setPlayback } = useAtlas.getState();
   const { legs, missing, byId, coords } = useTripGeometry(trip);
   const [confirm, setConfirm] = useState(false);
@@ -90,9 +91,9 @@ function TripDetail({ trip, onBack }: { trip: Trip; onBack(): void }) {
   const raf = useRef<number | null>(null);
 
   const km = totalEstimatedKm(legs);
-  const dist = units === "km" ? `${Math.round(km).toLocaleString()} km` : `${Math.round(kmToMiles(km)).toLocaleString()} mi`;
+  const dist = units === "km" ? `${Math.round(km).toLocaleString(locale)} km` : `${Math.round(kmToMiles(km)).toLocaleString(locale)} mi`;
   const countries = tripCountries(trip, (id) => byId.get(id)?.countryIso2 ?? null);
-  const save = async (next: Trip) => { try { await saveTrip(next); } catch (e) { toast.error(e instanceof Error ? e.message : "Error"); } };
+  const save = async (next: Trip) => { try { await saveTrip(next); } catch (e) { notifyError(e); } };
 
   // playback loop: 12 s for the whole route at speed 1; never auto-starts (reduced-motion friendly)
   useEffect(() => {
@@ -114,7 +115,7 @@ function TripDetail({ trip, onBack }: { trip: Trip; onBack(): void }) {
       const place = await ensurePlace(target);
       await save({ ...trip, stops: [...trip.stops, makeStop(place.id)] });
       await useAtlas.getState().reload();
-    } catch (e) { toast.error(e instanceof Error ? e.message : "Error"); }
+    } catch (e) { notifyError(e); }
   }
   async function optimize() {
     const pts = trip.stops.map((s) => coords(s.placeId));

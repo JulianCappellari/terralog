@@ -63,5 +63,8 @@
     "world-atlas": "^2.0.2",
     "world-countries": "^5.1.0"
   },
-  "packageManager": "pnpm@12.28.0"
+  "packageManager": "pnpm@12.28.0",
+  "engines": {
+    "node": ">=20.9.0"
+  }
 }

@@ -78,7 +78,7 @@ export function StatsPanel() {
             {years.map(([y, n]) => (
               <div key={y} className="flex min-w-0 flex-1 flex-col items-center gap-1">
                 <div className="w-full rounded-t bg-[color:var(--accent)]" style={{ height: `${(n / maxY) * 80}px` }} title={`${y}: ${n}`} />
-                <span className="text-[10px] text-[color:var(--muted)]">{String(y).slice(2)}</span>
+                <span className="text-[10px] text-[color:var(--muted)]">{years.length <= 8 ? y : `’${String(y).slice(2)}`}</span>
               </div>
             ))}
           </div>

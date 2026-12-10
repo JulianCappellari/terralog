@@ -33,3 +33,17 @@ describe("geo search", () => {
   });
   it("returns nothing for empty queries", () => expect(idx.search("   ")).toEqual([]));
 });
+
+describe("coordinate input as people type it", () => {
+  it("accepts decimal commas, semicolons, degree signs and hemisphere letters (O/W = west)", () => {
+    expect(parseCoordinates("41,38 2,17")).toEqual({ lat: 41.38, lng: 2.17 });
+    expect(parseCoordinates("41,38; 2,17")).toEqual({ lat: 41.38, lng: 2.17 });
+    expect(parseCoordinates("-34.6, -58.4")).toEqual({ lat: -34.6, lng: -58.4 });
+    expect(parseCoordinates("34.6°S 58.4°W")).toEqual({ lat: -34.6, lng: -58.4 });
+    expect(parseCoordinates("34,6 S, 58,4 O")).toEqual({ lat: -34.6, lng: -58.4 });
+    expect(parseCoordinates("41.38°N, 2.17°E")).toEqual({ lat: 41.38, lng: 2.17 });
+  });
+  it("rejects out-of-range values and non-coordinates", () => {
+    for (const bad of ["91, 10", "10, 181", "91°N 10°E", "paris", "1,2,3", "41.38", "", "12 34 56"]) expect(parseCoordinates(bad)).toBeNull();
+  });
+});

@@ -4,3 +4,12 @@
 - Phase 5: CSP + security headers, error/404 pages, installable PWA (manifest, icons, offline service worker), full axe contrast audit in both themes (semantic colour tokens, accent contrast fixes), production E2E suite.
 - Phase 3: achievements, advanced analytics, heatmap layer, explainable recommendations; fixed wishlist lost-update race.
 - Phases 0–2: architecture, core atlas, trips/routes, passport, galleries, wishlist.
+
+## Audit & hardening pass
+- Fixed: country polygons crossing the antimeridian (Russia, Fiji) drew bands across the map; geodata regenerated with a tested repair step.
+- Fixed: restoring a backup could leave photos pointing at removed places; now unlinked safely. Backups can optionally include photos.
+- Fixed: impossible dates (Feb 30) accepted; CSV "completed" visits dated in the future are stored as planned.
+- Fixed: raw/English technical errors shown to users; unhandled errors now give a localized toast; error banner for storage failures.
+- Added: first-run welcome card, language detection (en/es), last-backup and storage status, persistent-storage request, map hover names, places text filter, Esc closes panels, focus-trapped lightbox, coordinate search with decimal commas and hemispheres, locale-aware number/month formatting.
+- Added: Vercel config, Open Graph image, robots.txt, metadata; service-worker cache cap; docs DATABASE, DESIGN_SYSTEM, GEOSPATIAL_ENGINE.
+- Perf (Lighthouse, production build, Edge): mobile 85-93, desktop 97, a11y/SEO 100, best-practices 96, LCP 0.8 s.

@@ -3,6 +3,7 @@ import { useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { Heart, ImagePlus } from "lucide-react";
+import { notifyError } from "@/lib/notify";
 import { useAtlas } from "@/store/atlas";
 import { assignMediaToPlace, patchMedia } from "@/application/repository";
 import { suggestionsFor, type MediaMeta } from "@/domain/media/media";
@@ -57,7 +58,7 @@ export function GalleryPanel() {
     try {
       await assignMediaToPlace(assetId, { entityId: s.city.id, kind: "city", name: s.city.name, countryIso2: s.city.iso2, lat: s.city.lat, lng: s.city.lng });
       await reload();
-    } catch (e) { toast.error(e instanceof Error ? e.message : "Error"); }
+    } catch (e) { notifyError(e); }
   }
 
   return (

@@ -1,14 +1,17 @@
 import { z } from "zod";
 import { wishSchema } from "./wishlist/wishlist";
 
-/** Partial dates are first-class: never invent a day/month the user did not give. */
+export const daysInMonth = (year: number, month: number) => new Date(Date.UTC(year, month, 0)).getUTCDate();
+
+/** Partial dates are first-class: never invent a day/month the user did not give. Days must exist in that month (leap years included). */
 export const partialDateSchema = z
   .object({
     year: z.number().int().min(1800).max(2200),
     month: z.number().int().min(1).max(12).optional(),
     day: z.number().int().min(1).max(31).optional(),
   })
-  .refine((d) => d.day === undefined || d.month !== undefined, "day requires month");
+  .refine((d) => d.day === undefined || d.month !== undefined, "day requires month")
+  .refine((d) => d.day === undefined || d.month === undefined || d.day <= daysInMonth(d.year, d.month), "day does not exist in that month");
 export type PartialDate = z.infer<typeof partialDateSchema>;
 
 export const visitKindSchema = z.enum(["visit", "residence", "transit", "planned"]);

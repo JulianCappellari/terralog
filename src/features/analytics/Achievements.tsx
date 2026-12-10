@@ -3,12 +3,14 @@ import { useMemo } from "react";
 import { useTranslations } from "next-intl";
 import { Trophy } from "lucide-react";
 import { ACHIEVEMENTS, computeMetrics, evaluate } from "@/domain/achievements/achievements";
+import { useAtlas } from "@/store/atlas";
 import { useDerived } from "./useDerived";
 import { cn } from "@/lib/cn";
 
 export function Achievements() {
   const t = useTranslations("ach");
   const d = useDerived();
+  const locale = useAtlas((s) => s.locale);
   const results = useMemo(() => evaluate(computeMetrics(d.places, d.visits, d.trips, d.countries, d.isCapital, d.coordsOf)), [d]);
   const n = results.filter((r) => r.unlocked).length;
   return (
@@ -24,7 +26,7 @@ export function Achievements() {
                 <div className="h-full rounded-full bg-[color:var(--accent)]" style={{ width: `${progress * 100}%` }} />
               </div>
             </div>
-            <span className="shrink-0 text-xs tabular-nums text-[color:var(--muted)]">{Math.min(value, def.threshold).toLocaleString()}/{def.threshold.toLocaleString()}{unlocked ? " ✔" : ""}</span>
+            <span className="shrink-0 text-xs tabular-nums text-[color:var(--muted)]">{Math.min(value, def.threshold).toLocaleString(locale)}/{def.threshold.toLocaleString(locale)}{unlocked ? " ✔" : ""}</span>
           </li>
         ))}
       </ul>

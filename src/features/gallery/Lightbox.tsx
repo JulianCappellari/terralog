@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { ChevronLeft, ChevronRight, Heart, Trash2, X, CalendarPlus } from "lucide-react";
+import { notifyError } from "@/lib/notify";
 import { useAtlas } from "@/store/atlas";
 import { deleteMedia, getMediaBlob, patchMedia, addVisit as repoAddVisit } from "@/application/repository";
 import { dateParts, type MediaMeta } from "@/domain/media/media";
@@ -19,6 +20,13 @@ export function Lightbox({ items, index, onIndex, onClose }: { items: MediaMeta[
   const confirm = confirmId !== null && confirmId === items[index]?.id;
   const url = useObjectUrl(full);
   const closeRef = useRef<HTMLButtonElement>(null);
+  const dlgRef = useRef<HTMLDivElement>(null);
+
+  // modal behaviour: remember who opened us and give focus back on close
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null;
+    return () => { if (opener && document.contains(opener)) opener.focus(); };
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -29,6 +37,13 @@ export function Lightbox({ items, index, onIndex, onClose }: { items: MediaMeta[
     closeRef.current?.focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
+      if (e.key === "Tab" && dlgRef.current) { // trap focus inside the dialog
+        const f = [...dlgRef.current.querySelectorAll<HTMLElement>('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')].filter((x) => !(x as HTMLButtonElement).disabled);
+        if (f.length === 0) return;
+        const first = f[0], last = f[f.length - 1], active = document.activeElement;
+        if (e.shiftKey && (active === first || !dlgRef.current.contains(active))) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && (active === last || !dlgRef.current.contains(active))) { e.preventDefault(); first.focus(); }
+      }
       if (e.key === "ArrowRight" && index < items.length - 1) onIndex(index + 1);
       if (e.key === "ArrowLeft" && index > 0) onIndex(index - 1);
     };
@@ -38,10 +53,10 @@ export function Lightbox({ items, index, onIndex, onClose }: { items: MediaMeta[
   if (!item) return null;
 
   const place = places.find((p) => p.id === item.placeId);
-  const act = async (fn: () => Promise<void>) => { try { await fn(); await reload(); } catch (e) { toast.error(e instanceof Error ? e.message : "Error"); } };
+  const act = async (fn: () => Promise<void>) => { try { await fn(); await reload(); } catch (e) { notifyError(e); } };
 
   return (
-    <div role="dialog" aria-modal="true" aria-label={item.name} className="fixed inset-0 z-50 flex flex-col bg-black/90 text-white">
+    <div ref={dlgRef} role="dialog" aria-modal="true" aria-label={item.name} className="fixed inset-0 z-50 flex flex-col bg-black/90 text-white">
       <div className="flex items-center justify-between gap-2 p-3">
         <p className="min-w-0 truncate text-sm">{item.name} · {index + 1}/{items.length}</p>
         <div className="flex gap-1">

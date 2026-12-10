@@ -1,9 +1,9 @@
 "use client";
 import { useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import { toast } from "sonner";
 import type { UserPlace } from "@/domain/types";
 import { normalizeInterests, planningSchema, wishOf, wishSchema, type Wish } from "@/domain/wishlist/wishlist";
+import { notifyError } from "@/lib/notify";
 import { useAtlas } from "@/store/atlas";
 import { cn } from "@/lib/cn";
 
@@ -26,14 +26,15 @@ export function WishEditor({ place }: { place: UserPlace }) {
     let next: Wish;
     try { next = wishSchema.parse({ ...current.current, ...patch }); }
     catch {
-      toast.error(t("title"));
+      notifyError(new Error("invalid wish"), "invalidInput");
       setBudget(current.current.budget === null ? "" : String(current.current.budget)); setCur(current.current.currency ?? ""); setDays(current.current.durationDays === null ? "" : String(current.current.durationDays));
       return;
     }
     current.current = next;
-    queue.current = queue.current.then(async () => { await useAtlas.getState().mark({ wish: next, ...extra }); }).catch(() => { toast.error(t("title")); });
+    queue.current = queue.current.then(async () => { await useAtlas.getState().mark({ wish: next, ...extra }); }).catch((e) => { notifyError(e); });
   }
-  const month = (m: number) => new Intl.DateTimeFormat(undefined, { month: "short" }).format(new Date(2000, m - 1, 1));
+  const locale = useAtlas((s) => s.locale);
+  const month = (m: number) => new Intl.DateTimeFormat(locale, { month: "short", timeZone: "UTC" }).format(new Date(Date.UTC(2000, m - 1, 1)));
 
   return (
     <section aria-label={t("title")} className="space-y-3 rounded-2xl border border-[color:var(--line)] p-3">

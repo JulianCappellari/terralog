@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import { Star } from "lucide-react";
 import type { PartialDate, Visit, VisitKind } from "@/domain/types";
 import { isFutureDate } from "@/domain/rules/commands";
+import { useAtlas } from "@/store/atlas";
 import { cn } from "@/lib/cn";
 
 export interface VisitValues {
@@ -35,6 +36,7 @@ const field = "h-10 w-full min-w-0 rounded-xl border border-[color:var(--line)] 
 
 function DateFields({ label, value, onChange, disabled, idp }: { label: string; value: DateDraft; onChange(v: DateDraft): void; disabled?: boolean; idp: string }) {
   const t = useTranslations("visit");
+  const locale = useAtlas((s) => s.locale);
   return (
     <fieldset className="min-w-0" disabled={disabled}>
       <legend className="mb-1 text-xs font-medium text-[color:var(--muted)]">{label}</legend>
@@ -42,7 +44,7 @@ function DateFields({ label, value, onChange, disabled, idp }: { label: string; 
         <input aria-label={`${label} · ${t("year")}`} id={`${idp}-y`} inputMode="numeric" placeholder={t("year")} className={field} value={value.y} onChange={(e) => onChange({ ...value, y: e.target.value.replace(/\D/g, "").slice(0, 4) })} />
         <select aria-label={`${label} · ${t("month")}`} className={field} value={value.m} onChange={(e) => onChange({ ...value, m: e.target.value })}>
           <option value="">{t("month")}</option>
-          {Array.from({ length: 12 }, (_, i) => <option key={i} value={i + 1}>{new Intl.DateTimeFormat(undefined, { month: "short" }).format(new Date(2000, i, 1))}</option>)}
+          {Array.from({ length: 12 }, (_, i) => <option key={i} value={i + 1}>{new Intl.DateTimeFormat(locale, { month: "short", timeZone: "UTC" }).format(new Date(Date.UTC(2000, i, 1)))}</option>)}
         </select>
         <input aria-label={`${label} · ${t("day")}`} inputMode="numeric" placeholder={t("day")} className={field} value={value.d} onChange={(e) => onChange({ ...value, d: e.target.value.replace(/\D/g, "").slice(0, 2) })} />
       </div>
@@ -78,7 +80,8 @@ export function VisitForm({ initial, onSubmit, onCancel }: { initial?: Visit; on
     try {
       await onSubmit({ kind, status, start: sd as PartialDate | null, end: ed as PartialDate | null, rating, notes: notes.trim() });
     } catch (ex) {
-      setErr(ex instanceof Error && /end before start/.test(ex.message) ? t("errEnd") : ex instanceof Error ? ex.message : String(ex));
+      console.error("visit", ex);
+      setErr(ex instanceof Error && /end before start/.test(ex.message) ? t("errEnd") : t("errGeneric"));
     } finally { setBusy(false); }
   }
 
