@@ -20,3 +20,7 @@ Measured 2026-12-10 against `next start` on localhost. Local numbers: not a subs
 
 ## Not measured
 Real-device performance, field Web Vitals, bundle-size budget in CI, globe-mode frame rate.
+
+## Mobile workspace refresh
+
+On 2026-12-10, one Lighthouse 13.7 mobile run scored 88 for performance, 100 for accessibility, 96 for best practices and 100 for SEO. LCP was 0.8 s, TBT 440 ms and CLS 0. The local production build ran on Edge with software WebGL. The single run is within the previous mobile range and describes lab conditions.

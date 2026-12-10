@@ -9,6 +9,7 @@ import { computeStats, placeStates } from "@/domain/rules/stats";
 import { coordsOfPlace } from "@/features/trips/useTripGeometry";
 import { normalizeInterests } from "@/domain/wishlist/wishlist";
 import { cn } from "@/lib/cn";
+import type { UserPlace } from "@/domain/types";
 
 const PRIO_COLOR: Record<number, string> = { 3: "bg-amber-500/20 text-[color:var(--warn)]", 2: "bg-sky-500/15 text-[color:var(--info)]", 1: "bg-slate-500/20 text-[color:var(--muted)]" };
 
@@ -55,9 +56,9 @@ function Recommendations() {
   );
 }
 
-export function WishlistView() {
+export function WishlistView({ places, searching }: { places: UserPlace[]; searching: boolean }) {
   const t = useTranslations("wish");
-  const { places, locale } = useAtlas();
+  const locale = useAtlas((s) => s.locale);
   const select = useAtlas((s) => s.select);
   const list = useMemo(() => sortWishlist([...places], locale), [places, locale]);
   const totals = useMemo(() => budgetTotals(places), [places]);
@@ -67,7 +68,7 @@ export function WishlistView() {
 
   if (!list.length) return <p className="rounded-xl border border-dashed border-[color:var(--line)] p-4 text-sm text-[color:var(--muted)]">{t("emptyWish")}</p>;
   return (
-    <div className="min-h-0 flex-1 space-y-3 overflow-y-auto">
+    <div className="space-y-3">
       <section aria-label={t("totals")} className="rounded-2xl bg-[color:var(--panel-hi)] p-3 text-sm">
         <p className="text-xs text-[color:var(--muted)]">{t("count", { n: list.length })} · {t("totals")}</p>
         {entries.length === 0 && totals.withoutCurrency === 0 ? <p className="mt-1">{t("noBudget")}</p> : (
@@ -78,7 +79,6 @@ export function WishlistView() {
         )}
         {entries.length > 1 && <p className="mt-1 text-xs text-[color:var(--muted)]">{t("separate")}</p>}
       </section>
-      <Recommendations />
       <ul className="space-y-1.5">
         {list.map((p) => {
           const w = wishOf(p);
@@ -98,6 +98,7 @@ export function WishlistView() {
           );
         })}
       </ul>
+      {!searching && <Recommendations />}
     </div>
   );
 }

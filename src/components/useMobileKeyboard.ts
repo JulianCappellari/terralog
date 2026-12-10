@@ -1,0 +1,69 @@
+"use client";
+import { useEffect, type RefObject } from "react";
+
+// iOS can shrink and pan the visual viewport while leaving the layout viewport unchanged.
+export function useMobileKeyboard(shellRef: RefObject<HTMLDivElement | null>) {
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    const shell = shellRef.current;
+    if (!viewport || !shell) return;
+
+    const touch = window.matchMedia("(pointer: coarse)");
+    const textField = "textarea, input:not([type=checkbox],[type=radio],[type=range],[type=file],[type=button],[type=submit],[type=date],[type=time],[type=color]), [contenteditable=true]";
+    let frame = 0;
+    let fullHeight = window.innerHeight;
+    let layoutWidth = window.innerWidth;
+
+    function clear() {
+      shell!.removeAttribute("data-keyboard");
+      shell!.style.removeProperty("--atlas-visible-height");
+      shell!.style.removeProperty("--atlas-visible-top");
+    }
+
+    function sync() {
+      const field = document.activeElement;
+      const editing = field instanceof HTMLElement && shell!.contains(field) && field.matches(textField);
+      if (layoutWidth !== window.innerWidth || (!editing && !shell!.dataset.keyboard)) {
+        fullHeight = window.innerHeight;
+        layoutWidth = window.innerWidth;
+      }
+      const obscured = Math.max(window.innerHeight, fullHeight) - viewport!.height;
+      if (!touch.matches || Math.abs(viewport!.scale - 1) > 0.02 || obscured < 100 || !editing) {
+        clear();
+        return;
+      }
+
+      shell!.dataset.keyboard = field.closest(".atlas-map-search") ? "search" : "form";
+      shell!.style.setProperty("--atlas-visible-height", `${viewport!.height}px`);
+      shell!.style.setProperty("--atlas-visible-top", `${Math.max(0, viewport!.offsetTop)}px`);
+
+      const scroller = field.closest<HTMLElement>('.atlas-panel [class*="overflow-y-auto"]');
+      if (!scroller) return;
+      const fieldRect = field.getBoundingClientRect();
+      const scrollRect = scroller.getBoundingClientRect();
+      const margin = 8;
+      if (fieldRect.bottom > scrollRect.bottom - margin) scroller.scrollTop += fieldRect.bottom - scrollRect.bottom + margin;
+      else if (fieldRect.top < scrollRect.top + margin) scroller.scrollTop += fieldRect.top - scrollRect.top - margin;
+    }
+
+    function schedule() {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(sync);
+    }
+
+    viewport.addEventListener("resize", schedule);
+    viewport.addEventListener("scroll", schedule);
+    window.addEventListener("resize", schedule);
+    document.addEventListener("focusin", schedule);
+    document.addEventListener("focusout", schedule);
+    return () => {
+      cancelAnimationFrame(frame);
+      viewport.removeEventListener("resize", schedule);
+      viewport.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", schedule);
+      document.removeEventListener("focusin", schedule);
+      document.removeEventListener("focusout", schedule);
+      clear();
+    };
+  }, [shellRef]);
+}

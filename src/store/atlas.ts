@@ -7,12 +7,13 @@ import type { CountCriterion } from "@/domain/rules/stats";
 import { isFutureDate, type NewPlaceInput, type NewVisitInput } from "@/domain/rules/commands";
 import { planImport, type ImportError } from "@/domain/exchange/exchange";
 import { createResolver } from "@/domain/exchange/resolve";
-import { COUNTRIES } from "@/domain/geo/reference";
+import { normalize } from "@/domain/search/normalize";
+import { COUNTRIES, COUNTRY_BY_ISO, loadCities } from "@/domain/geo/reference";
 import type { Trip } from "@/domain/trips/trips";
 import { MAX_BATCH, validateFile, type MediaMeta } from "@/domain/media/media";
 import { processImage } from "@/infrastructure/image";
 
-export type Panel = "none" | "place" | "stats" | "places" | "settings" | "trips" | "passport" | "gallery";
+export type Panel = "none" | "place" | "stats" | "places" | "settings" | "trips" | "passport" | "gallery" | "journal" | "more";
 export type Locale = "es" | "en";
 export type Theme = "dark" | "light";
 
@@ -59,7 +60,8 @@ interface AtlasState {
   toggleLayer(k: keyof LayerToggles): void;
   pushRecent(q: string): void;
   /** mutations: persist then reload (single source of truth is IndexedDB) */
-  mark(patch: Partial<Pick<UserPlace, "manualVisited" | "favorite" | "wishlist" | "wish" | "notes">>): Promise<void>;
+  mark(patch: Partial<Pick<UserPlace, "manualVisited" | "manualSaved" | "favorite" | "wishlist" | "wish" | "notes">>): Promise<void>;
+  saveCustomPlace(): Promise<void>;
   addVisit(input: Omit<repo.NewVisitInputT, "placeId">): Promise<void>;
   editVisit(id: string, patch: Parameters<typeof repo.updateVisit>[1]): Promise<void>;
   removeVisit(id: string): Promise<void>;
@@ -74,6 +76,7 @@ interface AtlasState {
   setActiveTrip(id: string | null): void;
   setPlayback(p: Partial<{ t: number; playing: boolean; speed: number }>): void;
   saveTrip(t: Trip): Promise<void>;
+  updateTrip(id: string, change: Parameters<typeof repo.updateTrip>[1]): Promise<void>;
   removeTrip(id: string): Promise<void>;
   importCsv(text: string): Promise<{ imported: number; errors: ImportError[]; places: number }>;
   restore(json: string): Promise<{ places: number; visits: number; trips: number; photos: number }>;
@@ -134,7 +137,10 @@ export const useAtlas = create<AtlasState>((set, get) => ({
   async markBackedUp() { const t = Date.now(); set({ lastBackupAt: t }); await saveSetting("lastBackupAt", t); },
   select(t, opts) {
     set({ target: t, panel: t ? "place" : get().panel === "place" ? "none" : get().panel });
-    if (t && opts?.fly && t.lat !== null && t.lng !== null) get().flyTo(t.lng, t.lat, t.kind === "country" ? 4 : 8);
+    if (!t || !opts?.fly) return;
+    const coords = t.lat !== null && t.lng !== null ? [t.lng, t.lat]
+      : t.kind === "country" && t.countryIso2 ? COUNTRY_BY_ISO.get(t.countryIso2)?.centroid : null;
+    if (coords) get().flyTo(coords[0], coords[1], t.kind === "country" ? 3.8 : 8);
   },
   setPanel: (panel) => set({ panel }),
   flyTo: (lng, lat, zoom) => set({ focus: { lng, lat, zoom, seq: (get().focus?.seq ?? 0) + 1 } }),
@@ -186,6 +192,10 @@ export const useAtlas = create<AtlasState>((set, get) => ({
     await repo.saveTrip(t);
     await get().reload();
   },
+  async updateTrip(id, change) {
+    await repo.updateTrip(id, change);
+    await get().reload();
+  },
   async removeTrip(id) {
     await repo.deleteTrip(id);
     if (get().activeTripId === id) set({ activeTripId: null });
@@ -195,16 +205,21 @@ export const useAtlas = create<AtlasState>((set, get) => ({
     const t = get().target;
     if (!t) return;
     try {
-      const place = await repo.ensurePlace(t);
-      await repo.patchPlace(place.id, patch);
+      await repo.markPlace(t, patch);
       await get().reload();
     } catch (e) { console.error("mark", e); set({ error: "unexpected" }); throw e; }
+  },
+  async saveCustomPlace() {
+    const target = get().target;
+    if (!target) return;
+    const place = await repo.saveCustomPlace(target);
+    if (get().target === target) set({ target: { ...target, name: place.name } });
+    await get().reload();
   },
   async addVisit(input) {
     const t = get().target;
     if (!t) return;
-    const place = await repo.ensurePlace(t);
-    await repo.addVisit({ ...input, placeId: place.id });
+    await repo.addVisitForPlace(t, input);
     await get().reload();
   },
   async editVisit(id, patch) {
@@ -217,13 +232,22 @@ export const useAtlas = create<AtlasState>((set, get) => ({
   },
   async importCsv(text) {
     const plan = planImport(text);
-    const resolve = createResolver(COUNTRIES, get().cities);
+    const cities = get().cities.length ? get().cities : plan.rows.length ? await loadCities().catch(() => []) : [];
+    if (cities.length && !get().cities.length) set({ cities });
+    const resolve = createResolver(COUNTRIES, cities);
     const errors = [...plan.errors];
     const items: Array<{ place: NewPlaceInput; visit: Omit<NewVisitInput, "placeId"> }> = [];
+    const coordinateKey = (place: NewPlaceInput) => JSON.stringify([place.kind, normalize(place.name), place.countryIso2, place.lat, place.lng]);
+    const knownCoordinates = new Map(get().places.filter((p) => p.lat !== null && p.lng !== null).map((p) => [coordinateKey(p), p.entityId]));
     for (const r of plan.rows) {
       // bundled list first; a place the row describes with explicit coordinates is created as given (never guessed)
-      const place = resolve(r.place, r.countryIso2, get().locale)
-        ?? (r.coords ? { entityId: `custom:${crypto.randomUUID()}`, kind: r.placeKind, name: r.place, countryIso2: r.countryIso2, lat: r.coords.lat, lng: r.coords.lng } : null);
+      let place = resolve(r.place, r.countryIso2, get().locale, r.placeKind);
+      if (!place && r.coords && r.placeKind !== "country") {
+        place = { entityId: `custom:${crypto.randomUUID()}`, kind: r.placeKind ?? "city", name: r.place, countryIso2: r.countryIso2, lat: r.coords.lat, lng: r.coords.lng };
+        const key = coordinateKey(place);
+        place.entityId = knownCoordinates.get(key) ?? place.entityId;
+        knownCoordinates.set(key, place.entityId);
+      }
       if (!place) { errors.push({ line: r.line, reason: "unresolved" }); continue; }
       // the future can never be history: a "completed" future date becomes planned
       items.push({ place, visit: { kind: r.visitKind, status: r.status === "completed" && isFutureDate(r.start) ? "planned" : r.status, start: r.start, end: r.end, rating: r.rating, notes: r.notes } });

@@ -9,6 +9,31 @@ type Pt = [number, number];
 type Ring = Pt[];
 export type Poly = Ring[];
 
+/** Fit the shortest longitude span by excluding the largest gap around the globe. */
+export function pointBounds(points: Pt[]): [Pt, Pt] | null {
+  if (!points.length) return null;
+  const longitudes = points.map(([lng]) => ((lng % 360) + 360) % 360).sort((a, b) => a - b);
+  let biggestGap = -1;
+  let west = 0;
+  let east = 0;
+  for (let i = 0; i < longitudes.length; i++) {
+    const before = longitudes[i];
+    const after = longitudes[(i + 1) % longitudes.length] + (i === longitudes.length - 1 ? 360 : 0);
+    if (after - before <= biggestGap) continue;
+    biggestGap = after - before;
+    west = after >= 180 ? after - 360 : after;
+    if (west >= 180) west -= 360;
+    east = west + 360 - biggestGap;
+  }
+  let south = 90;
+  let north = -90;
+  for (const [, lat] of points) {
+    south = Math.min(south, lat);
+    north = Math.max(north, lat);
+  }
+  return [[west, south], [east, north]];
+}
+
 const POLE_LAT = 85;
 
 function unwrap(ring: Ring): Ring | null {

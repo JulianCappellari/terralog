@@ -12,7 +12,7 @@ TERRALOG is local-first: the only database today is **IndexedDB via Dexie** in t
 All records are validated with Zod (`src/domain/types.ts`, `trips.ts`, `media.ts`) before being written.
 
 ## Entities
-- **UserPlace** — canonical `entityId` (`country:<ISO2>`, `geonames:<id>`, `custom:<uuid>`), unique. Created lazily the first time the user acts on a place. Flags: `manualVisited`, `favorite`, `wishlist`, tags, notes, optional `wish` (priority, planning stage, budget + ISO currency, duration, season months, interests).
+- **UserPlace** — canonical `entityId` (`country:<ISO2>`, `geonames:<id>`, `custom:<uuid>`), unique. Created lazily the first time the user acts on a place. Flags: `manualVisited`, optional `manualSaved` for explicitly saved custom pins, `favorite`, `wishlist`, tags, notes, optional `wish` (priority, planning stage, budget + ISO currency, duration, season months, interests).
 - **Visit** — `placeId`, `kind` (visit/residence/transit/planned), `status` (completed/planned/cancelled), partial dates (`{year, month?, day?}`, validated against the real calendar incl. leap years), rating 1–5, notes. Only `completed` visits of kind visit/residence count as history.
 - **Trip** — ordered stops (`placeId`, transport, optional dates), status, `expenses[]` (amount, ISO currency, category). Routes between stops are *estimated* (great-circle), never stored.
 - **Media** — metadata + 360px thumbnail (in `media`), full image (in `mediaData`). EXIF is stripped on import; a GPS-derived suggestion (`exifLat/Lng`) is private and wiped on confirm/dismiss.
@@ -23,9 +23,9 @@ Countries, continents, cities, capitals, visit counts, achievements, analytics, 
 
 ## Integrity rules (enforced in `application/repository.ts`)
 - Every transaction lists every table it touches.
-- Deleting a visit never deletes a place that still has user state (manual mark, favorite, wishlist, notes), photos or a trip stop.
-- `saveTrip` rejects stops pointing at unknown places.
-- Backup restore is atomic: validated first (schema, no orphan visits/trips/media, no duplicate entities), then replaces everything in one transaction. Without photos in the file, local photos are kept but unlinked from places that no longer exist.
+- A place stays saved while it has visits, photos, a trip stop, or retained user state such as a manual pin, tag, wishlist entry, favorite or note.
+- Trip edits apply to the latest stored record. Visits and photo associations require existing related records. Deleting a trip or visit clears its photo links.
+- Backup restore validates references, dates and duplicate identities before replacing records in one transaction. Backups without photos keep local photos and clear their links to records absent from the backup.
 - CSV import is atomic (`importVisits`).
 
 ## Backup format (`schema: 1`)

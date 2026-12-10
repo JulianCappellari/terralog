@@ -4,6 +4,10 @@
     "tagline": "Tu atlas personal del mundo"
   },
   "nav": {
+    "primary": "Navegación principal",
+    "place": "Ficha del lugar",
+    "more": "Más",
+    "journal": "Bitácora",
     "map": "Mapa",
     "stats": "Estadísticas",
     "places": "Lugares",
@@ -13,7 +17,7 @@
     "gallery": "Fotos"
   },
   "search": {
-    "placeholder": "Buscar ciudad, país o coordenadas…",
+    "placeholder": "Ciudad, país o coordenadas",
     "recent": "Recientes",
     "none": "Sin resultados",
     "country": "País",
@@ -21,7 +25,20 @@
     "coords": "Coordenadas",
     "label": "Buscar lugares"
   },
+  "offline": {
+    "title": "Acceso sin conexión",
+    "badge": "Sin conexión",
+    "idle": "Prepará el atlas para consultar el mapa y seguir usando tus datos sin internet.",
+    "preparing": "Preparando el atlas para usarlo sin conexión…",
+    "ready": "Atlas listo sin conexión. El mapa base, la búsqueda y tus datos están disponibles.",
+    "failed": "No se pudo preparar el atlas. Volvé a intentarlo con conexión.",
+    "unavailable": "La preparación sin conexión está disponible en la versión de producción con un navegador compatible.",
+    "prepare": "Preparar para usar sin conexión",
+    "recheck": "Volver a comprobar"
+  },
   "map": {
+    "world": "Volver a la vista mundial",
+    "pinCenter": "Crear lugar en el centro",
     "globe": "Globo 3D",
     "flat": "Mapa plano",
     "layers": "Capas",
@@ -70,6 +87,10 @@
     "customName": "Nombre del lugar",
     "customPlace": "Lugar personalizado",
     "saveCustom": "Crear lugar",
+    "saveName": "Guardar nombre",
+    "customSaved": "Lugar guardado",
+    "unpinCustom": "Desanclar lugar",
+    "customUnpinned": "Lugar desanclado",
     "ref": "Referencia"
   },
   "visit": {
@@ -89,6 +110,7 @@
     "dateHint": "Podés dejar mes y día vacíos si no los recordás.",
     "future": "Fecha futura: se guardará como viaje planeado.",
     "save": "Guardar visita",
+    "saved": "Visita guardada",
     "cancel": "Cancelar",
     "cancelledState": "Cancelada",
     "planned": "Planeada",
@@ -127,6 +149,12 @@
     "criterionNote": "195 = 193 miembros de la ONU + Santa Sede y Palestina. Territorios dependientes, Taiwán y Kosovo quedan fuera del criterio inicial pero se registran igual."
   },
   "places": {
+    "sort": "Ordenar lugares",
+    "filterStatus": "Filtrar por estado",
+    "sortName": "Nombre",
+    "sortRecent": "Editados primero",
+    "noMatch": "Ningún lugar coincide con estos filtros.",
+    "explore": "Buscar en el mapa",
     "title": "Mis lugares",
     "empty": "Todavía no guardaste lugares.",
     "filterAll": "Todos",
@@ -198,6 +226,9 @@
     "credits": "Datos: Natural Earth (dominio público), GeoNames (CC BY 4.0) y mledoze/countries (ODbL). Mapa: MapLibre GL."
   },
   "common": {
+    "details": "Ver ficha completa",
+    "showMap": "Ver mapa y ficha",
+    "dismissKeyboard": "Cerrar teclado",
     "loading": "Cargando…",
     "error": "Ocurrió un error",
     "retry": "Reintentar",
@@ -478,5 +509,17 @@
     "search": "Buscar un lugar",
     "import": "Importar datos",
     "close": "Cerrar bienvenida"
+  },
+  "journal": {
+    "title": "Bitácora",
+    "description": "Tus visitas, residencias y escalas, ordenadas por fecha.",
+    "filter": "Filtrar registros",
+    "all": "Todos",
+    "completed": "Completadas",
+    "planned": "Planeadas",
+    "cancelled": "Canceladas",
+    "empty": "Tus registros aparecerán acá después de agregar una visita.",
+    "noMatch": "No hay registros con este estado.",
+    "explore": "Explorar el mapa"
   }
 }

@@ -14,6 +14,7 @@
     "test": "vitest run",
     "e2e": "playwright test",
     "e2e:prod": "playwright test -c playwright.prod.config.ts",
+    "e2e:iphone": "playwright test -c playwright.iphone.config.ts",
     "geodata": "tsx scripts/build-geodata.ts",
     "icons": "node scripts/make-icons.mjs",
     "format": "prettier --write src scripts"

@@ -11,7 +11,11 @@ import { cn } from "@/lib/cn";
 export function SearchBox({ className, onChoose, placeholder }: { className?: string; onChoose?: (t: Target) => void; placeholder?: string }) {
   const t = useTranslations("search");
   const listId = useId();
-  const { cities, locale, recents, places } = useAtlas();
+  const hydrated = useAtlas((s) => s.hydrated);
+  const cities = useAtlas((s) => s.cities);
+  const locale = useAtlas((s) => s.locale);
+  const recents = useAtlas((s) => s.recents);
+  const places = useAtlas((s) => s.places);
   const setCities = useAtlas((s) => s.setCities);
   const select = useAtlas((s) => s.select);
   const pushRecent = useAtlas((s) => s.pushRecent);
@@ -28,15 +32,34 @@ export function SearchBox({ className, onChoose, placeholder }: { className?: st
   }, [cities.length, setCities]);
 
   useEffect(() => { const id = setTimeout(() => setDq(q), 120); return () => clearTimeout(id); }, [q]); // debounce
+  useEffect(() => () => { if (closeTimer.current) clearTimeout(closeTimer.current); }, []);
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); inputRef.current?.focus(); } };
+    if (onChoose) return;
+    const onKey = (e: KeyboardEvent) => {
+      const input = inputRef.current;
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k" && input && getComputedStyle(input).visibility === "visible") {
+        e.preventDefault();
+        input.focus();
+      }
+    };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [onChoose]);
 
   const index = useMemo(() => createGeoSearch(COUNTRIES, cities), [cities]);
   const preferIso2 = useMemo(() => [...new Set(places.map((p) => p.countryIso2).filter((x): x is string => !!x))], [places]);
   const hits = useMemo(() => index.search(dq, { locale, preferIso2 }), [index, dq, locale, preferIso2]);
+  const options = !q.trim() ? recents : q === dq ? hits : [];
+  const showOptions = open && options.length > 0;
+  const noResults = open && !!q.trim() && q === dq && !options.length;
+
+  function activate(option: SearchHit | string) {
+    if (typeof option !== "string") { choose(option); return; }
+    setQ(option);
+    setDq(option);
+    setActive(0);
+    inputRef.current?.focus();
+  }
 
   function choose(h: SearchHit) {
     let target: Target;
@@ -50,13 +73,11 @@ export function SearchBox({ className, onChoose, placeholder }: { className?: st
       target = { entityId: `custom:${crypto.randomUUID()}`, kind: "custom", name: "", countryIso2: null, lat: h.lat, lng: h.lng };
     }
     if (onChoose) onChoose(target);
-    else if (h.type === "country") { select(target); useAtlas.getState().flyTo(h.lng, h.lat, 3.8); }
     else select(target, { fly: true });
     pushRecent(h.label);
     setOpen(false); setQ(""); inputRef.current?.blur();
   }
 
-  const showRecents = open && !dq && recents.length > 0;
   return (
     <div className={cn("relative", className)}>
       <div className="flex h-11 items-center gap-2 rounded-2xl border border-[color:var(--line)] bg-[color:var(--panel)] px-3 shadow-lg backdrop-blur focus-within:ring-2 focus-within:ring-[color:var(--accent)]">
@@ -65,44 +86,49 @@ export function SearchBox({ className, onChoose, placeholder }: { className?: st
           ref={inputRef}
           role="combobox"
           aria-label={placeholder ?? t("label")}
-          aria-expanded={open && (hits.length > 0 || showRecents)}
-          aria-controls={listId}
+          aria-expanded={showOptions}
+          aria-controls={showOptions ? listId : undefined}
           aria-autocomplete="list"
-          aria-activedescendant={open && hits[active] ? `${listId}-${active}` : undefined}
+          aria-activedescendant={showOptions && options[active] ? `${listId}-${active}` : undefined}
+          enterKeyHint="search"
+          autoComplete="off"
+          spellCheck={false}
+          disabled={!hydrated}
           value={q}
           placeholder={placeholder ?? t("placeholder")}
-          className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-[color:var(--muted)]"
+          className="min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-[color:var(--muted)] md:text-sm"
           onChange={(e) => { cancelClose(); setQ(e.target.value); setOpen(true); setActive(0); }}
           onFocus={() => { cancelClose(); setOpen(true); }}
           onBlur={() => { cancelClose(); closeTimer.current = setTimeout(() => setOpen(false), 150); }}
           onKeyDown={(e) => {
-            if (e.key === "ArrowDown") { e.preventDefault(); setActive((a) => Math.min(a + 1, hits.length - 1)); }
-            else if (e.key === "ArrowUp") { e.preventDefault(); setActive((a) => Math.max(a - 1, 0)); }
-            else if (e.key === "Enter" && hits[active]) { e.preventDefault(); choose(hits[active]); }
-            else if (e.key === "Escape") { setOpen(false); (e.target as HTMLInputElement).blur(); }
+            if (e.nativeEvent.isComposing) return;
+            if ((e.key === "ArrowDown" || e.key === "ArrowUp") && showOptions) {
+              e.preventDefault();
+              const next = Math.max(0, Math.min(options.length - 1, active + (e.key === "ArrowDown" ? 1 : -1)));
+              setActive(next);
+              document.getElementById(`${listId}-${next}`)?.scrollIntoView({ block: "nearest" });
+            } else if (e.key === "Enter" && open) {
+              e.preventDefault();
+              if (options[active]) activate(options[active]);
+            } else if (e.key === "Escape" && open) { e.preventDefault(); setOpen(false); }
           }}
         />
-        {!placeholder && <kbd className="hidden rounded border border-[color:var(--line)] px-1.5 text-[10px] text-[color:var(--muted)] md:block">Ctrl K</kbd>}
+        {!placeholder && <kbd className="hidden rounded border border-[color:var(--line)] px-1.5 text-[10px] text-[color:var(--muted)] min-[1100px]:block">Ctrl K</kbd>}
       </div>
-      {open && (hits.length > 0 || showRecents || (dq && !hits.length)) && (
-        <ul id={listId} role="listbox" className="absolute left-0 right-0 top-12 z-30 max-h-80 overflow-auto rounded-2xl border border-[color:var(--line)] bg-[color:var(--panel-solid)] p-1 shadow-2xl">
-          {showRecents && (
-            <>
-              <li className="px-3 pb-1 pt-2 text-[11px] uppercase tracking-wide text-[color:var(--muted)]" role="presentation">{t("recent")}</li>
-              {recents.map((r) => (
-                <li key={r} role="presentation"><button className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm hover:bg-[color:var(--panel-hi)]" onMouseDown={(e) => { e.preventDefault(); setQ(r); setDq(r); }}><Clock className="size-4 text-[color:var(--muted)]" />{r}</button></li>
-              ))}
-            </>
-          )}
-          {dq && !hits.length && <li className="px-3 py-3 text-sm text-[color:var(--muted)]" role="presentation">{t("none")}</li>}
-          {hits.map((h, i) => (
-            <li key={h.id} id={`${listId}-${i}`} role="option" aria-selected={i === active}
-              className={cn("flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2 text-sm", i === active && "bg-[color:var(--panel-hi)]")}
-              onMouseEnter={() => setActive(i)} onMouseDown={(e) => { e.preventDefault(); choose(h); }}>
-              {h.iso2 ? <Flag iso2={h.iso2} /> : h.type === "country" ? <Globe className="size-4 text-[color:var(--ok)]" /> : h.type === "city" ? <MapPin className="size-4 text-[color:var(--info)]" /> : <Crosshair className="size-4 text-[color:var(--warn)]" />}
-              <span className="min-w-0 flex-1"><span className="block truncate font-medium">{h.label}</span><span className="block truncate text-xs text-[color:var(--muted)]">{h.type === "country" ? t("country") : h.context || t("coords")}</span></span>
-            </li>
-          ))}
+      {noResults && <p role="status" className="atlas-search-results px-3 py-3 text-sm text-[color:var(--muted)]">{t("none")}</p>}
+      {showOptions && (
+        <ul id={listId} role="listbox" aria-label={t(!q.trim() ? "recent" : "label")} className="atlas-search-results p-1">
+          {options.map((option, i) => {
+            const h = typeof option === "string" ? null : option;
+            return (
+              <li key={h?.id ?? String(option)} id={`${listId}-${i}`} role="option" aria-selected={i === active}
+                className={cn("flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-sm", i === active && "bg-[color:var(--panel-hi)]")}
+                onMouseEnter={() => setActive(i)} onMouseDown={(e) => e.preventDefault()} onClick={() => activate(option)}>
+                {!h ? <Clock className="size-4 text-[color:var(--muted)]" aria-hidden /> : h.iso2 ? <Flag iso2={h.iso2} /> : h.type === "country" ? <Globe className="size-4 text-[color:var(--ok)]" aria-hidden /> : h.type === "city" ? <MapPin className="size-4 text-[color:var(--info)]" aria-hidden /> : <Crosshair className="size-4 text-[color:var(--warn)]" aria-hidden />}
+                <span className="min-w-0 flex-1"><span className="block truncate font-medium">{h?.label ?? String(option)}</span>{h && <span className="block truncate text-xs text-[color:var(--muted)]">{h.type === "country" ? t("country") : h.context || t("coords")}</span>}</span>
+              </li>
+            );
+          })}
         </ul>
       )}
     </div>

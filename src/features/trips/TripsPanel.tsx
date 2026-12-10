@@ -17,9 +17,11 @@ import { cn } from "@/lib/cn";
 
 const field = "h-9 w-full min-w-0 rounded-lg border border-[color:var(--line)] bg-[color:var(--panel-hi)] px-2 text-sm outline-none focus:ring-2 focus:ring-[color:var(--accent)]";
 
-export function TripsPanel() {
+export function TripsPanel({ onShowRoute }: { onShowRoute(): void }) {
   const t = useTranslations("trips");
-  const { trips, activeTripId, locale, visits } = useAtlas();
+  const trips = useAtlas((s) => s.trips);
+  const activeTripId = useAtlas((s) => s.activeTripId);
+  const visits = useAtlas((s) => s.visits);
   const { setActiveTrip, saveTrip } = useAtlas.getState();
   const [name, setName] = useState("");
   const [creating, setCreating] = useState(false);
@@ -38,7 +40,7 @@ export function TripsPanel() {
     return [...m.entries()];
   }, [trips, t]);
 
-  if (trip) return <TripDetail trip={trip} onBack={() => setActiveTrip(null)} />;
+  if (trip) return <TripDetail key={trip.id} trip={trip} onBack={() => setActiveTrip(null)} onShowRoute={onShowRoute} />;
 
   async function create(e: React.FormEvent) {
     e.preventDefault();
@@ -57,7 +59,7 @@ export function TripsPanel() {
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-col p-4">
+    <div className="h-full overflow-y-auto p-4">
       <div className="mb-3 flex items-center justify-between">
         <h2 className="text-lg font-semibold">{t("title")}</h2>
         {!creating && <button onClick={() => setCreating(true)} className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[color:var(--accent)] px-3 text-sm font-semibold text-[color:var(--on-accent)] hover:brightness-110"><Plus className="size-4" />{t("new")}</button>}
@@ -73,15 +75,15 @@ export function TripsPanel() {
           <p className="text-sm font-medium">{t("fromVisits")}</p>
           <p className="text-xs text-[color:var(--muted)]">{t("fromVisitsHint")}</p>
           <div className="grid grid-cols-2 gap-2">
-            <label className="text-xs text-[color:var(--muted)]">{t("from")}<input type="date" className={field} value={from} onChange={(e) => setFrom(e.target.value)} /></label>
-            <label className="text-xs text-[color:var(--muted)]">{t("to")}<input type="date" className={field} value={to} onChange={(e) => setTo(e.target.value)} /></label>
+            <label className="min-w-0 text-xs text-[color:var(--muted)]">{t("from")}<input type="date" className={field} value={from} onChange={(e) => setFrom(e.target.value)} /></label>
+            <label className="min-w-0 text-xs text-[color:var(--muted)]">{t("to")}<input type="date" className={field} value={to} onChange={(e) => setTo(e.target.value)} /></label>
           </div>
           <input aria-label={t("name")} placeholder={t("fromVisitsDefault")} maxLength={120} className={field} value={fromName} onChange={(e) => setFromName(e.target.value)} />
           <button type="submit" disabled={!preview} className="h-9 w-full rounded-lg bg-[color:var(--accent)] px-3 text-sm font-semibold text-[color:var(--on-accent)] disabled:opacity-50">{preview ? t("fromVisitsGo", { n: preview.stops.length }) : t("fromVisitsNone")}</button>
         </form>
       )}
       {trips.length === 0 ? <p className="rounded-xl border border-dashed border-[color:var(--line)] p-4 text-sm text-[color:var(--muted)]">{t("empty")}</p> : (
-        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto">
+        <div className="space-y-4">
           {byYear.map(([year, list]) => (
             <section key={year} aria-label={year}>
               <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-[color:var(--muted)]">{year}</h3>
@@ -99,15 +101,17 @@ export function TripsPanel() {
           ))}
         </div>
       )}
-      <span className="sr-only">{locale}</span>
     </div>
   );
 }
 
-function TripDetail({ trip, onBack }: { trip: Trip; onBack(): void }) {
+function TripDetail({ trip, onBack, onShowRoute }: { trip: Trip; onBack(): void; onShowRoute(): void }) {
   const t = useTranslations("trips");
-  const { places, units, playback, locale } = useAtlas();
-  const { saveTrip, removeTrip, setActiveTrip, setPlayback } = useAtlas.getState();
+  const places = useAtlas((s) => s.places);
+  const units = useAtlas((s) => s.units);
+  const playback = useAtlas((s) => s.playback);
+  const locale = useAtlas((s) => s.locale);
+  const { saveTrip, updateTrip, removeTrip, setActiveTrip, setPlayback } = useAtlas.getState();
   const { legs, missing, byId, coords } = useTripGeometry(trip);
   const [confirm, setConfirm] = useState(false);
   const [draftName, setDraftName] = useState(trip.name);
@@ -116,7 +120,9 @@ function TripDetail({ trip, onBack }: { trip: Trip; onBack(): void }) {
   const km = totalEstimatedKm(legs);
   const dist = units === "km" ? `${Math.round(km).toLocaleString(locale)} km` : `${Math.round(kmToMiles(km)).toLocaleString(locale)} mi`;
   const countries = tripCountries(trip, (id) => byId.get(id)?.countryIso2 ?? null);
-  const save = async (next: Trip) => { try { await saveTrip(next); } catch (e) { notifyError(e); } };
+  const edit = async (change: Parameters<typeof updateTrip>[1]) => {
+    try { await updateTrip(trip.id, change); } catch (e) { notifyError(e); }
+  };
 
   // playback loop: 12 s for the whole route at speed 1; never auto-starts (reduced-motion friendly)
   useEffect(() => {
@@ -133,32 +139,49 @@ function TripDetail({ trip, onBack }: { trip: Trip; onBack(): void }) {
     return () => { if (raf.current) cancelAnimationFrame(raf.current); };
   }, [playback.playing]);
 
-  async function addStop(target: Target) {
-    try {
+  function addStop(target: Target) {
+    return edit(async (current) => {
       const place = await ensurePlace(target);
-      await save({ ...trip, stops: [...trip.stops, makeStop(place.id)] });
-      await useAtlas.getState().reload();
-    } catch (e) { notifyError(e); }
+      return { ...current, stops: [...current.stops, makeStop(place.id)] };
+    });
   }
-  async function optimize() {
-    const pts = trip.stops.map((s) => coords(s.placeId));
-    if (pts.some((p) => !p) || trip.stops.length < 3) return;
-    const order = optimizeOrder(pts as [number, number][]);
-    await save({ ...trip, stops: order.map((i) => trip.stops[i]) });
+  function optimize() {
+    return edit((current) => {
+      const pts = current.stops.map((s) => coords(s.placeId));
+      if (pts.some((p) => !p) || pts.length < 3) return current;
+      const order = optimizeOrder(pts as [number, number][]);
+      return { ...current, stops: order.map((i) => current.stops[i]) };
+    });
   }
-  const start = () => { setPlayback({ t: playback.t >= 1 ? 0 : playback.t, playing: true }); };
+  function reorder(stopId: string, offset: number) {
+    return edit((current) => {
+      const from = current.stops.findIndex((stop) => stop.id === stopId);
+      return from < 0 ? current : { ...current, stops: moveStop(current.stops, from, from + offset) };
+    });
+  }
+  const start = () => {
+    onShowRoute();
+    setPlayback({ t: playback.t >= 1 ? 0 : playback.t, playing: true });
+  };
 
   return (
     <div className="flex h-full min-h-0 flex-col">
       <header className="flex items-center gap-2 px-4 pb-2 pt-4">
         <button aria-label={t("back")} onClick={onBack} className="grid size-9 place-items-center rounded-xl hover:bg-[color:var(--panel-hi)]"><ArrowLeft className="size-5" /></button>
         <input aria-label={t("tripName")} className="h-9 min-w-0 flex-1 rounded-lg bg-transparent px-2 text-lg font-semibold outline-none focus:ring-2 focus:ring-[color:var(--accent)]" value={draftName} maxLength={120}
-          onChange={(e) => setDraftName(e.target.value)} onBlur={() => { if (draftName.trim() && draftName !== trip.name) void save({ ...trip, name: draftName.trim() }); else setDraftName(trip.name); }} />
+          onChange={(e) => setDraftName(e.target.value)} onBlur={() => {
+            const name = draftName.trim();
+            if (name && name !== trip.name) void edit((current) => ({ ...current, name }));
+            else setDraftName(trip.name);
+          }} />
       </header>
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overflow-x-hidden px-4 pb-4">
         <div>
           <label htmlFor="trip-status" className="mb-1 block text-xs text-[color:var(--muted)]">{t("status")}</label>
-          <select id="trip-status" className={field} value={trip.status} onChange={(e) => void save({ ...trip, status: tripStatusSchema.parse(e.target.value) })}>
+          <select id="trip-status" className={field} value={trip.status} onChange={(e) => {
+            const status = tripStatusSchema.parse(e.target.value);
+            void edit((current) => ({ ...current, status }));
+          }}>
             {tripStatusSchema.options.map((s) => <option key={s} value={s}>{t(`statuses.${s}`)}</option>)}
           </select>
         </div>
@@ -173,17 +196,23 @@ function TripDetail({ trip, onBack }: { trip: Trip; onBack(): void }) {
                   <div className="flex items-center gap-2">
                     <span className="grid size-6 shrink-0 place-items-center rounded-full bg-[color:var(--panel-hi)] text-xs tabular-nums">{i + 1}</span>
                     <span className="min-w-0 flex-1 truncate font-medium">{p?.name ?? "?"}{s.stopover && <span className="ml-1 text-xs text-[color:var(--warn)]">· {t("stopover").split(" (")[0]}</span>}</span>
-                    <button aria-label={t("up")} disabled={i === 0} onClick={() => void save({ ...trip, stops: moveStop(trip.stops, i, i - 1) })} className="grid size-7 place-items-center rounded-md hover:bg-[color:var(--panel-hi)]"><ArrowUp className="size-4" /></button>
-                    <button aria-label={t("down")} disabled={i === trip.stops.length - 1} onClick={() => void save({ ...trip, stops: moveStop(trip.stops, i, i + 1) })} className="grid size-7 place-items-center rounded-md hover:bg-[color:var(--panel-hi)]"><ArrowDown className="size-4" /></button>
-                    <button aria-label={`${t("remove")}: ${p?.name ?? ""}`} onClick={() => void save({ ...trip, stops: trip.stops.filter((x) => x.id !== s.id) })} className="grid size-7 place-items-center rounded-md text-[color:var(--bad)] hover:bg-rose-500/10"><X className="size-4" /></button>
+                    <button aria-label={t("up")} disabled={i === 0} onClick={() => void reorder(s.id, -1)} className="grid size-7 shrink-0 place-items-center rounded-md hover:bg-[color:var(--panel-hi)] max-md:size-11"><ArrowUp className="size-4" /></button>
+                    <button aria-label={t("down")} disabled={i === trip.stops.length - 1} onClick={() => void reorder(s.id, 1)} className="grid size-7 shrink-0 place-items-center rounded-md hover:bg-[color:var(--panel-hi)] max-md:size-11"><ArrowDown className="size-4" /></button>
+                    <button aria-label={`${t("remove")}: ${p?.name ?? ""}`} onClick={() => void edit((current) => ({ ...current, stops: current.stops.filter((x) => x.id !== s.id) }))} className="grid size-7 shrink-0 place-items-center rounded-md text-[color:var(--bad)] hover:bg-rose-500/10 max-md:size-11"><X className="size-4" /></button>
                   </div>
                   <div className="mt-2 flex items-center gap-2">
                     {i > 0 && (
-                      <select aria-label={`${t("arrive")} ${p?.name ?? ""}`} className={cn(field, "flex-1")} value={s.transport} onChange={(e) => void save({ ...trip, stops: trip.stops.map((x) => (x.id === s.id ? { ...x, transport: transportSchema.parse(e.target.value) } : x)) })}>
+                      <select aria-label={`${t("arrive")} ${p?.name ?? ""}`} className={cn(field, "flex-1")} value={s.transport} onChange={(e) => {
+                        const transport = transportSchema.parse(e.target.value);
+                        void edit((current) => ({ ...current, stops: current.stops.map((x) => x.id === s.id ? { ...x, transport } : x) }));
+                      }}>
                         {transportSchema.options.map((m) => <option key={m} value={m}>{t(`transport.${m}`)}</option>)}
                       </select>
                     )}
-                    <label className="flex shrink-0 items-center gap-1.5 text-xs"><input type="checkbox" className="accent-emerald-500" checked={s.stopover} onChange={(e) => void save({ ...trip, stops: trip.stops.map((x) => (x.id === s.id ? { ...x, stopover: e.target.checked } : x)) })} />{t("stopover").split(" (")[0]}</label>
+                    <label className="flex shrink-0 items-center gap-1.5 text-xs"><input type="checkbox" className="accent-emerald-500" checked={s.stopover} onChange={(e) => {
+                      const stopover = e.target.checked;
+                      void edit((current) => ({ ...current, stops: current.stops.map((x) => x.id === s.id ? { ...x, stopover } : x) }));
+                    }} />{t("stopover").split(" (")[0]}</label>
                   </div>
                 </li>
               );
@@ -216,7 +245,7 @@ function TripDetail({ trip, onBack }: { trip: Trip; onBack(): void }) {
         <TripExpenses trip={trip} />
 
         <div className="flex flex-wrap gap-2">
-          <button onClick={async () => { const d = duplicateTrip(trip); await save(d); setActiveTrip(d.id); toast.success(t("saved")); }} className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[color:var(--line)] px-3 text-sm hover:bg-[color:var(--panel-hi)]"><Copy className="size-4" />{t("duplicate")}</button>
+          <button onClick={async () => { const d = duplicateTrip(trip); await saveTrip(d); setActiveTrip(d.id); toast.success(t("saved")); }} className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[color:var(--line)] px-3 text-sm hover:bg-[color:var(--panel-hi)]"><Copy className="size-4" />{t("duplicate")}</button>
           <button onClick={() => { download(`${trip.name.replace(/[^\w-]+/g, "_") || "trip"}.gpx`, tripToGPX(trip, places), "application/gpx+xml"); }} className="inline-flex h-9 items-center rounded-xl border border-[color:var(--line)] px-3 text-sm hover:bg-[color:var(--panel-hi)]">{t("exportGpx")}</button>
           <button onClick={() => { download(`${trip.name.replace(/[^\w-]+/g, "_") || "trip"}.kml`, tripToKML(trip, places), "application/vnd.google-earth.kml+xml"); }} className="inline-flex h-9 items-center rounded-xl border border-[color:var(--line)] px-3 text-sm hover:bg-[color:var(--panel-hi)]">{t("exportKml")}</button>
           <button onClick={() => setConfirm(true)} className="inline-flex h-9 items-center gap-1.5 rounded-xl px-3 text-sm text-[color:var(--bad)] hover:bg-rose-500/10"><Trash2 className="size-4" />{t("delete")}</button>
@@ -227,7 +256,6 @@ function TripDetail({ trip, onBack }: { trip: Trip; onBack(): void }) {
             <span className="flex gap-1"><button className="rounded-lg bg-rose-500 px-2 py-1 font-semibold text-white" onClick={() => void removeTrip(trip.id)}>{t("delete")}</button><button className="rounded-lg px-2 py-1 hover:bg-[color:var(--panel-hi)]" onClick={() => setConfirm(false)}>×</button></span>
           </div>
         )}
-        <span className="sr-only">{places.length}</span>
       </div>
     </div>
   );

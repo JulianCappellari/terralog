@@ -32,20 +32,34 @@ test("PWA: manifest, service worker, and the app opens fully offline with persis
   expect(mf.icons.map((i: { sizes: string }) => i.sizes)).toEqual(expect.arrayContaining(["192x192", "512x512"]));
   for (const i of mf.icons) expect((await page.request.get(i.src)).ok()).toBe(true);
 
-  await page.evaluate(() => navigator.serviceWorker.ready);
-  await page.reload(); // now controlled by the SW; assets get cached
   await expect(page.getByTestId("map")).toBeVisible();
   const box = page.getByRole("combobox", { name: "Buscar lugares" });
   await box.fill("madrid");
   await page.getByRole("option", { name: /Madrid España/ }).first().click({ timeout: 15_000 });
   await page.getByRole("button", { name: "Favorito" }).click();
-  await page.waitForTimeout(5000); // idle preload of panel chunks (<=2s) + /data land in the cache
+  await page.getByRole("button", { name: "Registrar visita" }).click();
+  await page.getByLabel("Desde · Año").fill("2021");
+  await page.getByRole("button", { name: "Guardar visita" }).click();
+  await expect(page.getByText("Visitas · 1")).toBeVisible();
+  await page.getByRole("button", { name: "Ajustes" }).first().click();
+  const offline = page.getByRole("region", { name: "Acceso sin conexión" });
+  await expect(offline.getByRole("status")).toContainText("Atlas listo sin conexión", { timeout: 20_000 });
+  // Model a browser evicting an asset while the tab is still open.
+  const key = await page.evaluate(async () => (await caches.keys()).find((name) => name.startsWith("terralog-assets-")));
+  expect(key).toBeTruthy();
+  await page.evaluate(async (name) => { await (await caches.open(name!)).delete("/data/cities.json"); }, key);
+  await offline.getByRole("button", { name: "Volver a comprobar" }).click();
+  await expect(offline.getByRole("status")).toContainText("Atlas listo sin conexión", { timeout: 20_000 });
+  expect(await page.evaluate(async () => !!await caches.match("/data/cities.json"))).toBe(true);
+  expect((await page.goto("/a-route-that-does-not-exist"))?.status()).toBe(404);
 
   await context.setOffline(true);
-  await page.reload();
+  await page.goto("/");
   await expect(page.getByTestId("map")).toBeVisible();
   await page.getByRole("button", { name: "Lugares" }).first().click();
   await expect(page.getByRole("list", { name: /Lista de lugares/ })).toContainText("Madrid"); // IndexedDB data offline
+  await page.getByRole("button", { name: "Bitácora" }).first().click();
+  await expect(page.getByRole("complementary", { name: "Bitácora" }).getByRole("button", { name: /Madrid/ })).toBeVisible();
   await box.fill("barcelona");
   await expect(page.getByRole("option", { name: /Barcelona España/ }).first()).toBeVisible({ timeout: 15_000 }); // cached cities.json
   await context.setOffline(false);

@@ -3,32 +3,26 @@ import { Flag } from "@/components/Flag";
 import { useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { Check, Heart, Plus, Star, Trash2, Pencil, Bookmark, X } from "lucide-react";
+import { Check, Heart, Plus, Star, Trash2, Pencil, Bookmark, MapPin, X } from "lucide-react";
 import { notifyError } from "@/lib/notify";
 import { useAtlas } from "@/store/atlas";
 import { COUNTRY_BY_ISO } from "@/domain/geo/reference";
 import { countsAsHistorical, placeStates } from "@/domain/rules/stats";
-import type { PartialDate, Visit } from "@/domain/types";
+import type { Visit } from "@/domain/types";
 import { VisitForm, type VisitValues } from "./VisitForm";
 import { WishEditor } from "@/features/wishlist/WishEditor";
 import { cn } from "@/lib/cn";
-
-export function fmtDate(d: PartialDate | null, locale: string): string {
-  if (!d) return "";
-  if (!d.month) return String(d.year);
-  const dt = new Date(d.year, d.month - 1, d.day ?? 1);
-  return new Intl.DateTimeFormat(locale, d.day ? { dateStyle: "medium" } : { month: "long", year: "numeric" }).format(dt);
-}
+import { fmtDate } from "@/lib/formatDate";
 
 const chip = "inline-flex h-9 items-center gap-1.5 rounded-xl border px-3 text-sm transition focus-visible:outline-2 focus-visible:outline-[color:var(--accent)]";
 
-export function PlacePanel() {
+export function PlacePanel({ onEditVisit }: { onEditVisit(): void }) {
   const t = useTranslations("place");
   const tv = useTranslations("visit");
   const tc = useTranslations("continents");
   const tg = useTranslations("gallery");
   const { target, places, visits, locale, media } = useAtlas();
-  const { mark, addVisit, editVisit, removeVisit, select, setPanel } = useAtlas.getState();
+  const { mark, addVisit, editVisit, removeVisit, select, setPanel, saveCustomPlace } = useAtlas.getState();
   const [form, setForm] = useState<{ visit?: Visit } | null>(null);
   const [confirmId, setConfirmId] = useState<string | null>(null);
 
@@ -42,20 +36,20 @@ export function PlacePanel() {
   const needsName = isCustom && !target.name.trim();
   const close = () => { select(null); setPanel("none"); };
   const run = async (fn: () => Promise<void>, ok?: string) => {
-    try { await fn(); if (ok) toast.success(ok); } catch (e) { notifyError(e); }
+    try { await fn(); if (ok) toast.success(ok, { duration: 2000 }); } catch (e) { notifyError(e); }
   };
 
   async function save(values: VisitValues) {
     if (form?.visit) await editVisit(form.visit.id, values);
     else await addVisit({ ...values });
     setForm(null);
-    toast.success(tv("save"));
+    toast.success(tv("saved"), { duration: 2000 });
   }
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <header className="flex items-start gap-3 px-4 pb-3 pt-4">
-        <div className="grid size-12 shrink-0 place-items-center rounded-2xl bg-[color:var(--panel-hi)] text-sm font-semibold tracking-wider" aria-hidden>{country?.iso2 ?? "·"}</div>
+      <header className="atlas-place-header flex items-start gap-3 px-4 pb-3 pt-4">
+        <div className="atlas-place-emblem grid size-12 shrink-0 place-items-center rounded-2xl bg-[color:var(--panel-hi)] text-sm font-semibold tracking-wider" aria-hidden>{country?.iso2 ?? "·"}</div>
         <div className="min-w-0 flex-1">
           {isCustom ? (
             <input aria-label={t("customName")} placeholder={t("customName")} maxLength={200} className="h-9 w-full rounded-lg border border-[color:var(--line)] bg-transparent px-2 text-lg font-semibold outline-none focus:ring-2 focus:ring-[color:var(--accent)]" value={target.name} onChange={(e) => select({ ...target, name: e.target.value })} />
@@ -67,7 +61,7 @@ export function PlacePanel() {
             {target.isCapital && <span className="ml-2 rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs text-[color:var(--ok)]">{t("capital")}</span>}
           </p>
         </div>
-        <button aria-label={t("close")} onClick={close} className="grid size-9 place-items-center rounded-xl hover:bg-[color:var(--panel-hi)]"><X className="size-5" /></button>
+        <button aria-label={t("close")} onClick={close} className="grid size-9 shrink-0 place-items-center rounded-xl hover:bg-[color:var(--panel-hi)] max-md:size-11"><X className="size-5" /></button>
       </header>
 
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overflow-x-hidden px-4 pb-4">
@@ -79,6 +73,14 @@ export function PlacePanel() {
         )}
 
         <div className="flex flex-wrap gap-2" role="group">
+          {isCustom && (!place?.manualSaved || place.name !== target.name.trim()) && (
+            <button disabled={needsName} className={cn(chip, "border-transparent bg-[color:var(--accent)] font-semibold text-[color:var(--on-accent)]")}
+              onClick={() => run(saveCustomPlace, t("customSaved"))}><MapPin className="size-4" aria-hidden />{t(place ? "saveName" : "saveCustom")}</button>
+          )}
+          {isCustom && place?.manualSaved && place.name === target.name.trim() && (
+            <button className={cn(chip, "border-[color:var(--line)] hover:bg-[color:var(--panel-hi)]")}
+              onClick={() => run(() => mark({ manualSaved: false }), t("customUnpinned"))}><MapPin className="size-4" aria-hidden />{t("unpinCustom")}</button>
+          )}
           {target.kind === "country" && (
             <button disabled={needsName} aria-pressed={!!place?.manualVisited} className={cn(chip, place?.manualVisited ? "border-emerald-500 bg-emerald-500/15 text-[color:var(--ok)]" : "border-[color:var(--line)] hover:bg-[color:var(--panel-hi)]")} onClick={() => run(() => mark({ manualVisited: !place?.manualVisited }))}>
               <Check className="size-4" />{place?.manualVisited ? t("unmarkVisited") : t("markVisited")}
@@ -94,7 +96,7 @@ export function PlacePanel() {
         <section aria-labelledby="visits-h">
           <div className="mb-2 flex items-center justify-between">
             <h3 id="visits-h" className="text-sm font-semibold">{t("visits")} {mine.length > 0 && <span className="text-[color:var(--muted)]">· {mine.filter(countsAsHistorical).length}</span>}</h3>
-            {!form && <button disabled={needsName} onClick={() => setForm({})} className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[color:var(--accent)] px-3 text-sm font-semibold text-[color:var(--on-accent)] hover:brightness-110 disabled:opacity-50"><Plus className="size-4" />{t("addVisit")}</button>}
+            {!form && <button disabled={needsName} onClick={() => { setForm({}); onEditVisit(); }} className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[color:var(--accent)] px-3 text-sm font-semibold text-[color:var(--on-accent)] hover:brightness-110 disabled:opacity-50"><Plus className="size-4" />{t("addVisit")}</button>}
           </div>
           {form && <VisitForm initial={form.visit} onSubmit={save} onCancel={() => setForm(null)} />}
           {!form && mine.length === 0 && <p className="rounded-xl border border-dashed border-[color:var(--line)] p-4 text-sm text-[color:var(--muted)]">{t("noVisits")}</p>}
@@ -114,7 +116,7 @@ export function PlacePanel() {
                     {v.notes && <p className="mt-1 whitespace-pre-wrap break-words">{v.notes}</p>}
                   </div>
                   <div className="flex shrink-0">
-                    <button aria-label={t("editVisit")} onClick={() => setForm({ visit: v })} className="grid size-8 place-items-center rounded-lg hover:bg-[color:var(--panel-hi)]"><Pencil className="size-4" /></button>
+                    <button aria-label={t("editVisit")} onClick={() => { setForm({ visit: v }); onEditVisit(); }} className="grid size-8 place-items-center rounded-lg hover:bg-[color:var(--panel-hi)]"><Pencil className="size-4" /></button>
                     <button aria-label={t("deleteVisit")} onClick={() => setConfirmId(v.id)} className="grid size-8 place-items-center rounded-lg text-[color:var(--bad)] hover:bg-rose-500/10"><Trash2 className="size-4" /></button>
                   </div>
                 </div>

@@ -62,7 +62,7 @@ export function GalleryPanel() {
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-col p-4"
+    <div className="h-full overflow-y-auto p-4"
       onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)}
       onDrop={(e) => { e.preventDefault(); setDrag(false); void ingest(e.dataTransfer.files); }}>
       <h2 className="mb-2 text-lg font-semibold">{t("title")} <span className="text-sm font-normal text-[color:var(--muted)]">· {t("count", { n: media.length })}</span></h2>
@@ -98,7 +98,7 @@ export function GalleryPanel() {
         {filters.map(([k, label]) => <button key={k} aria-pressed={f === k} onClick={() => setF(k)} className={cn("h-8 rounded-full border px-3 text-xs", f === k ? "border-emerald-500 bg-emerald-500/15 text-[color:var(--ok)]" : "border-[color:var(--line)] hover:bg-[color:var(--panel-hi)]")}>{t(label)}</button>)}
       </div>
       {items.length === 0 ? <p className="rounded-xl border border-dashed border-[color:var(--line)] p-4 text-sm text-[color:var(--muted)]">{t("empty")}</p> : (
-        <ul className="grid min-h-0 flex-1 grid-cols-3 content-start gap-1.5 overflow-y-auto" aria-label={t("title")}>
+        <ul className="grid grid-cols-2 content-start gap-2 min-[375px]:grid-cols-3" aria-label={t("title")}>
           {items.map((m, i) => <Thumb key={m.id} m={m} label={t("open")} onOpen={() => setOpen(i)} />)}
         </ul>
       )}

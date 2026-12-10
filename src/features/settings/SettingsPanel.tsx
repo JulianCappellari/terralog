@@ -2,7 +2,9 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { Download, FileSpreadsheet, Upload } from "lucide-react";
+import { Download, FileSpreadsheet, Upload, WifiOff } from "lucide-react";
+import { preloadAtlasViews } from "@/components/atlasViews";
+import { prepareOfflineAtlas, useConnection, useOfflineAtlas } from "@/lib/offlineAtlas";
 import { toCSV, toGeoJSON } from "@/domain/exchange/exchange";
 import { download } from "@/lib/download";
 import { getStorageInfo, requestPersistence, type StorageInfo } from "@/infrastructure/storage";
@@ -14,6 +16,9 @@ const seg = (on: boolean) => cn("h-9 flex-1 rounded-lg text-sm transition", on ?
 
 export function SettingsPanel() {
   const t = useTranslations("settings");
+  const offline = useTranslations("offline");
+  const connection = useConnection();
+  const availability = useOfflineAtlas();
   const { locale, theme, units, lastBackupAt, places } = useAtlas();
   const markBackedUp = useAtlas((s) => s.markBackedUp);
   const [photos, setPhotos] = useState(false);
@@ -76,6 +81,16 @@ export function SettingsPanel() {
         <button aria-pressed={units === "km"} className={seg(units === "km")} onClick={() => void set("units", "km")}>{t("km")}</button>
         <button aria-pressed={units === "mi"} className={seg(units === "mi")} onClick={() => void set("units", "mi")}>{t("mi")}</button>
       </Group>
+      <section aria-labelledby="offline-h" className="space-y-2 rounded-xl border border-[color:var(--line)] p-3">
+        <h3 id="offline-h" className="flex items-center gap-2 text-sm font-semibold"><WifiOff className="size-4 text-[color:var(--accent)]" aria-hidden />{offline("title")}</h3>
+        <p role="status" className="text-sm text-[color:var(--muted)]">{offline(availability)}</p>
+        {availability !== "unavailable" && (
+          <button disabled={!connection || availability === "preparing"} onClick={() => void prepareOfflineAtlas(preloadAtlasViews, true)}
+            className="min-h-11 rounded-lg border border-[color:var(--line)] px-3 text-sm font-medium hover:bg-[color:var(--panel-hi)]">
+            {offline(availability === "ready" ? "recheck" : "prepare")}
+          </button>
+        )}
+      </section>
       <section aria-labelledby="data-h">
         <h3 id="data-h" className="mb-1 text-sm font-semibold">{t("data")}</h3>
         <p className="mb-2 text-xs text-[color:var(--muted)]">{t("dataNote")}</p>

@@ -30,6 +30,17 @@ describe("CSV", () => {
     expect(csv).toContain("'=HYPERLINK");
     expect(planImport(csv).rows[0].place).toBe('=HYPERLINK("x")');
   });
+  it("round-trips signed coordinates, legacy escaped numbers and partial end dates", () => {
+    const p = place("Oeste", -31.42, -64.19);
+    const v = makeVisit({ placeId: p.id, start: { year: 2020, month: 2, day: 29 }, end: { year: 2020, month: 2 }, notes: "+ nota" });
+    const csv = toCSV([p], [v]);
+    expect(csv).toContain(",-31.42,-64.19,");
+    for (const input of [csv, csv.replace(",-31.42,-64.19,", ",'-31.42,'-64.19,")]) {
+      const plan = planImport(input);
+      expect(plan.errors).toEqual([]);
+      expect(plan.rows[0]).toMatchObject({ coords: { lat: -31.42, lng: -64.19 }, notes: "+ nota", placeKind: "city" });
+    }
+  });
   it("reports row-level errors without aborting valid rows", () => {
     const csv = "place,start,end,rating,status\nLyon,2019,2018,3,completed\nParis,2020,,9,completed\nRome,2021,,4,weird\n,2020,,,\nOslo,2022-05,,5,completed\n";
     const plan = planImport(csv);

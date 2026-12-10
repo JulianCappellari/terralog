@@ -1,9 +1,9 @@
 import { getDb } from "@/infrastructure/db";
-import { makePlace, makeVisit, placeIsRemovable, type NewPlaceInput, type NewVisitInput } from "@/domain/rules/commands";
+import { assertDateOrder, makePlace, makeVisit, placeIsRemovable, type NewPlaceInput, type NewVisitInput } from "@/domain/rules/commands";
 import { userPlaceSchema, visitSchema, type UserPlace, type Visit } from "@/domain/types";
 import { z } from "zod";
 import { tripSchema, type Trip } from "@/domain/trips/trips";
-import { mediaSchema, type MediaMeta } from "@/domain/media/media";
+import { dateParts, mediaSchema, type MediaMeta } from "@/domain/media/media";
 import { blobToDataUrl, dataUrlToBlob, isImageDataUrl } from "@/infrastructure/blob";
 
 export type NewVisitInputT = NewVisitInput;
@@ -12,8 +12,10 @@ export type NewVisitInputT = NewVisitInput;
 
 export async function loadAll(): Promise<{ places: UserPlace[]; visits: Visit[]; trips: Trip[] }> {
   const db = getDb();
-  const [places, visits, trips] = await Promise.all([db.places.toArray(), db.visits.toArray(), db.trips.toArray()]);
-  return { places, visits, trips };
+  return db.transaction("r", db.places, db.visits, db.trips, async () => {
+    const [places, visits, trips] = await Promise.all([db.places.toArray(), db.visits.toArray(), db.trips.toArray()]);
+    return { places, visits, trips };
+  });
 }
 
 export async function saveTrip(trip: Trip): Promise<Trip> {
@@ -27,8 +29,21 @@ export async function saveTrip(trip: Trip): Promise<Trip> {
   return parsed;
 }
 
+export async function updateTrip(id: string, change: (trip: Trip) => Trip | Promise<Trip>): Promise<void> {
+  const db = getDb();
+  await db.transaction("rw", db.trips, db.places, async () => {
+    const current = await db.trips.get(id);
+    if (!current) throw new Error("trip not found");
+    await saveTrip({ ...await change(current), id });
+  });
+}
+
 export async function deleteTrip(id: string): Promise<void> {
-  await getDb().trips.delete(id);
+  const db = getDb();
+  await db.transaction("rw", db.trips, db.media, async () => {
+    await db.trips.delete(id);
+    await db.media.where("tripId").equals(id).modify({ tripId: null });
+  });
 }
 
 /** A place referenced by a trip or a photo must never be garbage-collected. */
@@ -49,7 +64,7 @@ export async function ensurePlace(input: NewPlaceInput): Promise<UserPlace> {
   });
 }
 
-export async function patchPlace(id: string, patch: Partial<Pick<UserPlace, "manualVisited" | "favorite" | "wishlist" | "notes" | "tags" | "wish">>): Promise<UserPlace> {
+export async function patchPlace(id: string, patch: Partial<Pick<UserPlace, "name" | "manualSaved" | "manualVisited" | "favorite" | "wishlist" | "notes" | "tags" | "wish">>): Promise<UserPlace> {
   const db = getDb();
   return db.transaction("rw", db.places, db.visits, db.trips, db.media, async () => {
     const cur = await db.places.get(id);
@@ -65,11 +80,37 @@ export async function patchPlace(id: string, patch: Partial<Pick<UserPlace, "man
   });
 }
 
+type PlacePatch = Parameters<typeof patchPlace>[1];
+
+export async function markPlace(input: NewPlaceInput, patch: PlacePatch): Promise<UserPlace> {
+  const db = getDb();
+  return db.transaction("rw", db.places, db.visits, db.trips, db.media, async () => {
+    const place = await ensurePlace(input);
+    return patchPlace(place.id, patch);
+  });
+}
+
+export async function saveCustomPlace(input: NewPlaceInput): Promise<UserPlace> {
+  if (input.kind !== "custom") throw new Error("expected a custom place");
+  return markPlace(input, { name: input.name.trim(), manualSaved: true });
+}
+
 export async function addVisit(input: NewVisitInput): Promise<Visit> {
   const db = getDb();
   const v = makeVisit(input);
-  await db.visits.add(v);
-  return v;
+  return db.transaction("rw", db.places, db.visits, async () => {
+    if (!await db.places.get(v.placeId)) throw new Error("visit references an unknown place");
+    await db.visits.add(v);
+    return v;
+  });
+}
+
+export async function addVisitForPlace(place: NewPlaceInput, visit: Omit<NewVisitInput, "placeId">): Promise<Visit> {
+  const db = getDb();
+  return db.transaction("rw", db.places, db.visits, async () => {
+    const saved = await ensurePlace(place);
+    return addVisit({ ...visit, placeId: saved.id });
+  });
 }
 
 export async function updateVisit(id: string, patch: Partial<Omit<Visit, "id" | "placeId" | "createdAt">>): Promise<Visit> {
@@ -91,6 +132,7 @@ export async function deleteVisit(id: string): Promise<void> {
     const v = await db.visits.get(id);
     if (!v) return;
     await db.visits.delete(id);
+    await db.media.where("visitId").equals(id).modify({ visitId: null });
     const place = await db.places.get(v.placeId);
     if (!place) return;
     const rest = await db.visits.where("placeId").equals(place.id).toArray();
@@ -100,10 +142,20 @@ export async function deleteVisit(id: string): Promise<void> {
 
 export interface NewMedia { meta: Omit<MediaMeta, "thumb">; thumb: Blob; full: Blob }
 
+type MediaLinks = Pick<MediaMeta, "placeId" | "tripId" | "visitId">;
+
+async function checkMediaLinks(links: Partial<MediaLinks>) {
+  const db = getDb();
+  if ((links.placeId && !await db.places.get(links.placeId))
+    || (links.tripId && !await db.trips.get(links.tripId))
+    || (links.visitId && !await db.visits.get(links.visitId))) throw new Error("photo references an unknown record");
+}
+
 export async function addMedia(m: NewMedia): Promise<MediaMeta> {
   const meta = mediaSchema.parse(m.meta);
   const db = getDb();
-  await db.transaction("rw", db.media, db.mediaData, async () => {
+  await db.transaction("rw", db.media, db.mediaData, db.places, db.trips, db.visits, async () => {
+    await checkMediaLinks(meta);
     await db.media.add({ ...meta, thumb: m.thumb });
     await db.mediaData.add({ id: meta.id, blob: m.full });
   });
@@ -126,30 +178,57 @@ export async function deleteMedia(id: string): Promise<void> {
 }
 export async function patchMedia(id: string, patch: Partial<Pick<MediaMeta, "favorite" | "placeId" | "tripId" | "visitId" | "exifLat" | "exifLng">>): Promise<void> {
   const db = getDb();
-  const n = await db.media.update(id, patch);
-  if (!n) throw new Error("media not found");
+  await db.transaction("rw", db.media, db.places, db.trips, db.visits, async () => {
+    await checkMediaLinks(patch);
+    const n = await db.media.update(id, patch);
+    if (!n) throw new Error("media not found");
+  });
+}
+
+export async function createVisitFromPhoto(id: string): Promise<void> {
+  const db = getDb();
+  await db.transaction("rw", db.media, db.places, db.visits, async () => {
+    const photo = await db.media.get(id);
+    if (!photo?.placeId || photo.takenAt === null) throw new Error("photo needs a place and a date");
+    if (photo.visitId && await db.visits.get(photo.visitId)) return;
+    const visit = await addVisit({ placeId: photo.placeId, start: dateParts(photo.takenAt) });
+    await db.media.update(id, { visitId: visit.id });
+  });
 }
 /** Associating (or dismissing) a suggestion wipes the private EXIF coordinates from the record. */
 export async function assignMediaToPlace(id: string, placeInput: NewPlaceInput): Promise<UserPlace> {
-  const place = await ensurePlace(placeInput);
-  await patchMedia(id, { placeId: place.id, exifLat: null, exifLng: null });
-  return place;
+  const db = getDb();
+  return db.transaction("rw", db.places, db.media, db.trips, db.visits, async () => {
+    const place = await ensurePlace(placeInput);
+    await patchMedia(id, { placeId: place.id, exifLat: null, exifLng: null });
+    return place;
+  });
 }
 
 export async function exportBackup(opts: { photos?: boolean } = {}): Promise<string> {
-  const { places, visits, trips } = await loadAll();
-  const base = { app: "terralog", schema: 1, exportedAt: new Date().toISOString(), places, visits, trips };
-  if (!opts.photos) return JSON.stringify(base, null, 2);
+  const base = { app: "terralog", schema: 1, exportedAt: new Date().toISOString() };
+  if (!opts.photos) return JSON.stringify({ ...base, ...await loadAll() }, null, 2);
   const db = getDb();
-  const metas = await db.media.toArray();
+  const { data, metas, blobs } = await db.transaction("r", db.places, db.visits, db.trips, db.media, db.mediaData, async () => {
+    const [data, metas] = await Promise.all([loadAll(), db.media.toArray()]);
+    const blobs = await db.mediaData.bulkGet(metas.map((m) => m.id));
+    return { data, metas, blobs };
+  });
+  const placeIds = new Set(data.places.map((p) => p.id));
+  const tripIds = new Set(data.trips.map((t) => t.id));
+  const visitIds = new Set(data.visits.map((v) => v.id));
   const media = [];
-  for (const m of metas) {
-    const full = (await db.mediaData.get(m.id))?.blob;
-    if (!full || !m.thumb) continue;
+  for (const [i, m] of metas.entries()) {
+    const full = blobs[i]?.blob;
+    if (!full || !m.thumb) throw new Error("missing photo data");
     const { thumb, ...meta } = m;
+    // Older versions could leave stale photo associations after an edit or delete.
+    if (meta.placeId && !placeIds.has(meta.placeId)) meta.placeId = null;
+    if (meta.tripId && !tripIds.has(meta.tripId)) meta.tripId = null;
+    if (meta.visitId && !visitIds.has(meta.visitId)) meta.visitId = null;
     media.push({ meta, thumb: await blobToDataUrl(thumb), full: await blobToDataUrl(full) });
   }
-  return JSON.stringify({ ...base, media }, null, 2);
+  return JSON.stringify({ ...base, ...data, media }, null, 2);
 }
 
 const backupMediaSchema = z.object({
@@ -186,11 +265,19 @@ export async function restoreBackup(json: string): Promise<{ places: number; vis
   const ids = new Set(places.map((p) => p.id));
   if (visits.some((v) => !ids.has(v.placeId))) throw new BackupError("orphanVisit");
   if (trips.some((t) => t.stops.some((st) => !ids.has(st.placeId)))) throw new BackupError("orphanTrip");
-  if (new Set(places.map((p) => p.entityId)).size !== places.length) throw new BackupError("duplicates");
   const visitIds = new Set(visits.map((v) => v.id)), tripIds = new Set(trips.map((t) => t.id));
+  if (ids.size !== places.length || visitIds.size !== visits.length || tripIds.size !== trips.length
+    || new Set(places.map((p) => p.entityId)).size !== places.length) throw new BackupError("duplicates");
   if (media?.some((m) => (m.meta.placeId && !ids.has(m.meta.placeId)) || (m.meta.visitId && !visitIds.has(m.meta.visitId)) || (m.meta.tripId && !tripIds.has(m.meta.tripId)))) throw new BackupError("orphanMedia");
   if (media && new Set(media.map((m) => m.meta.id)).size !== media.length) throw new BackupError("duplicates");
-  const restored = media?.map((m) => ({ meta: { ...m.meta, thumb: dataUrlToBlob(m.thumb) }, full: dataUrlToBlob(m.full) }));
+  try { for (const visit of visits) assertDateOrder(visit.start, visit.end); } catch { throw new BackupError("schema"); }
+  const restored = media?.map((m) => {
+    try {
+      return { meta: { ...m.meta, thumb: dataUrlToBlob(m.thumb) }, full: dataUrlToBlob(m.full) };
+    } catch {
+      throw new BackupError("schema");
+    }
+  });
   const db = getDb();
   await db.transaction("rw", db.places, db.visits, db.trips, db.media, db.mediaData, async () => {
     await db.places.clear();

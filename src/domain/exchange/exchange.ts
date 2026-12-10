@@ -1,6 +1,7 @@
 import { partialDateSchema, type PartialDate, type UserPlace, type Visit } from "../types";
 import type { Trip } from "../trips/trips";
 import type { LngLat } from "../geo/geodesy";
+import { assertDateOrder } from "../rules/commands";
 
 // ---------- helpers ----------
 export const fmtDate = (d: PartialDate | null): string =>
@@ -25,6 +26,7 @@ export const CSV_HEADER = ["place", "kind", "country_iso2", "lat", "lng", "visit
 
 /** Cells starting with = + - @ are prefixed with ' so spreadsheets never evaluate them as formulas. */
 const safe = (v: string) => (/^[=+\-@\t\r]/.test(v) ? `'${v}` : v);
+const unescapeCell = (v: string) => v.replace(/^'(?=[=+\-@\t\r])/, "");
 const cell = (v: string) => (/[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
 
 export function toCSV(places: UserPlace[], visits: Visit[]): string {
@@ -33,9 +35,9 @@ export function toCSV(places: UserPlace[], visits: Visit[]): string {
   for (const v of visits) {
     const p = byId.get(v.placeId);
     if (!p) continue;
-    rows.push([p.name, p.kind, p.countryIso2 ?? "", p.lat === null ? "" : String(p.lat), p.lng === null ? "" : String(p.lng), v.kind, v.status, fmtDate(v.start), fmtDate(v.end), v.rating ? String(v.rating) : "", v.notes]);
+    rows.push([safe(p.name), p.kind, safe(p.countryIso2 ?? ""), p.lat === null ? "" : String(p.lat), p.lng === null ? "" : String(p.lng), v.kind, v.status, fmtDate(v.start), fmtDate(v.end), v.rating ? String(v.rating) : "", safe(v.notes)]);
   }
-  return rows.map((r) => r.map((c) => cell(safe(c))).join(",")).join("\r\n") + "\r\n";
+  return rows.map((r) => r.map(cell).join(",")).join("\r\n") + "\r\n";
 }
 
 export function parseCSV(text: string): string[][] {
@@ -54,7 +56,7 @@ export function parseCSV(text: string): string[][] {
 }
 
 // ---------- CSV import (pure planning; resolution of place names is injected) ----------
-export interface ImportRow { line: number; place: string; countryIso2: string | null; /** explicit coordinates (both or none): lets a place that is not in the bundled city list be created, never guessed */ coords: { lat: number; lng: number } | null; placeKind: "city" | "custom"; visitKind: Visit["kind"]; status: Visit["status"]; start: PartialDate | null; end: PartialDate | null; rating: number | null; notes: string }
+export interface ImportRow { line: number; place: string; countryIso2: string | null; /** explicit coordinates (both or none): lets a place that is not in the bundled city list be created, never guessed */ coords: { lat: number; lng: number } | null; placeKind: UserPlace["kind"] | null; visitKind: Visit["kind"]; status: Visit["status"]; start: PartialDate | null; end: PartialDate | null; rating: number | null; notes: string }
 export interface ImportError { line: number; reason: "columns" | "name" | "date" | "dateOrder" | "kind" | "status" | "rating" | "coords" | "unresolved" }
 export interface ImportPlan { rows: ImportRow[]; errors: ImportError[] }
 const KINDS = ["visit", "residence", "transit", "planned"], STATUSES = ["completed", "planned", "cancelled"];
@@ -70,25 +72,27 @@ export function planImport(text: string): ImportPlan {
   const get = (r: string[], n: string) => (col(n) >= 0 ? (r[col(n)] ?? "").trim() : "");
   for (let i = 1; i < Math.min(table.length, MAX_IMPORT_ROWS + 1); i++) {
     const r = table[i], line = i + 1;
-    const place = get(r, "place").replace(/^'(?=[=+\-@])/, "");
+    const place = unescapeCell(get(r, "place"));
     if (!place || place.length > 200) { out.errors.push({ line, reason: "name" }); continue; }
     const start = parseDate(get(r, "start")), end = parseDate(get(r, "end"));
     if (start === undefined || end === undefined) { out.errors.push({ line, reason: "date" }); continue; }
-    if (start && end && Date.UTC(start.year, (start.month ?? 1) - 1, start.day ?? 1) > Date.UTC(end.year, (end.month ?? 12) - 1, end.day ?? 28)) { out.errors.push({ line, reason: "dateOrder" }); continue; }
+    try { assertDateOrder(start, end); } catch { out.errors.push({ line, reason: "dateOrder" }); continue; }
     const vk = get(r, "visit_kind") || "visit", st = get(r, "status") || "completed";
     if (!KINDS.includes(vk)) { out.errors.push({ line, reason: "kind" }); continue; }
     if (!STATUSES.includes(st)) { out.errors.push({ line, reason: "status" }); continue; }
     const rt = get(r, "rating"); const rating = rt ? Number(rt) : null;
     if (rating !== null && (!Number.isInteger(rating) || rating < 1 || rating > 5)) { out.errors.push({ line, reason: "rating" }); continue; }
     const iso = get(r, "country_iso2").toUpperCase();
-    const la = get(r, "lat"), ln = get(r, "lng");
+    const la = unescapeCell(get(r, "lat")), ln = unescapeCell(get(r, "lng"));
     let coords: ImportRow["coords"] = null;
     if (la || ln) {
       const lat = Number(la.replace(",", ".")), lng = Number(ln.replace(",", "."));
       if (!la || !ln || !Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) { out.errors.push({ line, reason: "coords" }); continue; }
       coords = { lat, lng };
     }
-    out.rows.push({ line, place, coords, placeKind: get(r, "kind").toLowerCase() === "custom" ? "custom" : "city", countryIso2: /^[A-Z]{2}$/.test(iso) ? iso : null, visitKind: vk as Visit["kind"], status: st as Visit["status"], start, end, rating, notes: get(r, "notes").slice(0, 5000) });
+    const kind = get(r, "kind").toLowerCase();
+    const placeKind = kind === "country" || kind === "city" || kind === "custom" ? kind : null;
+    out.rows.push({ line, place, coords, placeKind, countryIso2: /^[A-Z]{2}$/.test(iso) ? iso : null, visitKind: vk as Visit["kind"], status: st as Visit["status"], start, end, rating, notes: unescapeCell(get(r, "notes")).slice(0, 5000) });
   }
   return out;
 }

@@ -9,8 +9,11 @@ import { countryDisplayStates, countsAsHistorical, placeStates, primaryState } f
 import { createFlagPainter } from "./flagFill";
 import { PALETTES, STATE_ORDER } from "./theme";
 import { MapControls } from "./MapControls";
-import { useTripGeometry } from "@/features/trips/useTripGeometry";
+import { coordsOfPlace, useTripGeometry } from "@/features/trips/useTripGeometry";
 import { pathAt } from "@/domain/trips/trips";
+import { pointBounds } from "@/domain/geo/antimeridian";
+import type { LngLat } from "@/domain/geo/geodesy";
+import { useConnection } from "@/lib/offlineAtlas";
 
 setWorkerUrl("/vendor/maplibre/maplibre-gl-worker.mjs");
 
@@ -25,9 +28,9 @@ const SRC_HEAD = "trip-head";
 const EMPTY = { type: "FeatureCollection" as const, features: [] };
 const MAPTILER_KEY = process.env.NEXT_PUBLIC_MAPTILER_KEY;
 
-function baseStyle(theme: "dark" | "light"): StyleSpecification | string {
+function baseStyle(theme: "dark" | "light", remote: boolean): StyleSpecification | string {
   const p = PALETTES[theme];
-  if (MAPTILER_KEY) {
+  if (remote) {
     return `https://api.maptiler.com/maps/${theme === "dark" ? "dataviz-dark" : "dataviz"}/style.json?key=${MAPTILER_KEY}`;
   }
   return {
@@ -37,13 +40,27 @@ function baseStyle(theme: "dark" | "light"): StyleSpecification | string {
   };
 }
 
-export default function MapView() {
+const reduceMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+function framePoints(map: MLMap, points: LngLat[], duration: number) {
+  const bounds = pointBounds(points);
+  if (!bounds) return;
+  map.resize();
+  const { clientWidth: width, clientHeight: height } = map.getContainer();
+  map.fitBounds(bounds, {
+    padding: { top: Math.min(76, height * 0.24), bottom: Math.min(30, height * 0.12), left: Math.min(32, width * 0.14), right: Math.min(68, width * 0.22) },
+    maxZoom: 6,
+    duration: reduceMotion() ? 0 : duration,
+  });
+}
+
+export default function MapView({ preview }: { preview: boolean }) {
   const t = useTranslations("map");
+  const remote = useConnection() && !!MAPTILER_KEY;
   const el = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MLMap | null>(null);
   const painter = useRef(createFlagPainter());
   const pins = useRef(new Map<string, Marker>());
-  const readyRef = useRef(false);
   const tipRef = useRef<HTMLDivElement>(null);
   const [failed, setFailed] = useState(false);
   const [ready, setReady] = useState(false);
@@ -51,7 +68,17 @@ export default function MapView() {
   const { places, visits, cities, theme, globe, layers, focus, target, trips, activeTripId, playback, panel, fitTick, hydrated } = useAtlas();
   const didFit = useRef(false);
   const activeTrip = panel === "trips" ? trips.find((x) => x.id === activeTripId) ?? null : null;
-  const { legs } = useTripGeometry(activeTrip);
+  const { legs, coords } = useTripGeometry(activeTrip);
+  const tripPoints = useMemo(() => activeTrip?.stops.flatMap((stop) => {
+    const point = coords(stop.placeId);
+    return point ? [point] : [];
+  }) ?? [], [activeTrip, coords]);
+  // Expense/status changes have no effect on which points the camera should frame.
+  const tripFrame = JSON.stringify(tripPoints);
+  const ownPoints = useMemo(() => places.flatMap((place) => {
+    const point = coordsOfPlace(place);
+    return point ? [point] : [];
+  }), [places]);
   const routeGeo = useMemo(() => ({ type: "FeatureCollection" as const, features: legs.flatMap((l) => pathAt([l], 1).drawn.map((c) => ({ type: "Feature" as const, properties: { mode: l.mode }, geometry: { type: "LineString" as const, coordinates: c } }))) }), [legs]);
   const progGeo = useMemo(() => { const { drawn, head } = pathAt(legs, playback.t); return { prog: { type: "FeatureCollection" as const, features: drawn.map((c) => ({ type: "Feature" as const, properties: {}, geometry: { type: "LineString" as const, coordinates: c } })) }, head: { type: "FeatureCollection" as const, features: head ? [{ type: "Feature" as const, properties: {}, geometry: { type: "Point" as const, coordinates: head } }] : [] } }; }, [legs, playback.t]);
 
@@ -85,8 +112,8 @@ export default function MapView() {
   }, [target]);
 
   // latest data for style.load re-application without re-creating the map
-  const latest = useRef({ countryStates, cityGeo, mineGeo, selGeo, heatGeo, routeGeo, progGeo, layers, theme });
-  latest.current = { countryStates, cityGeo, mineGeo, selGeo, heatGeo, routeGeo: activeTrip ? routeGeo : EMPTY, progGeo: activeTrip ? progGeo : { prog: EMPTY, head: EMPTY }, layers, theme };
+  const latest = useRef({ countryStates, cityGeo, mineGeo, selGeo, heatGeo, routeGeo, progGeo, layers, theme, remote });
+  latest.current = { countryStates, cityGeo, mineGeo, selGeo, heatGeo, routeGeo: activeTrip ? routeGeo : EMPTY, progGeo: activeTrip ? progGeo : { prog: EMPTY, head: EMPTY }, layers, theme, remote };
 
   function installOverlays(map: MLMap) {
     const { theme: th } = latest.current;
@@ -96,7 +123,7 @@ export default function MapView() {
     stateColor.push(p.land);
     if (!map.getSource(SRC_COUNTRIES)) map.addSource(SRC_COUNTRIES, { type: "geojson", data: "/data/countries.geojson", promoteId: "iso2" });
     if (!map.getLayer("countries-fill")) {
-      map.addLayer({ id: "countries-fill", type: "fill", source: SRC_COUNTRIES, paint: { "fill-color": stateColor as never, "fill-opacity": MAPTILER_KEY ? 0.55 : 1 } });
+      map.addLayer({ id: "countries-fill", type: "fill", source: SRC_COUNTRIES, paint: { "fill-color": stateColor as never, "fill-opacity": latest.current.remote ? 0.55 : 1 } });
       map.addLayer({ id: "countries-line", type: "line", source: SRC_COUNTRIES, paint: { "line-color": p.border, "line-width": ["interpolate", ["linear"], ["zoom"], 1, 0.4, 6, 1.2] } });
     }
     if (!map.getSource(SRC_REF)) map.addSource(SRC_REF, { type: "geojson", data: latest.current.cityGeo });
@@ -182,7 +209,7 @@ export default function MapView() {
     try {
       map = new MapGL({
         container: el.current,
-        style: baseStyle(latest.current.theme),
+        style: baseStyle(latest.current.theme, !!MAPTILER_KEY && navigator.onLine),
         center: cam ? [cam.lng, cam.lat] : [10, 25],
         zoom: cam?.zoom ?? 1.4,
         bearing: cam?.bearing ?? 0,
@@ -202,7 +229,6 @@ export default function MapView() {
     map.on("style.load", () => {
       map.setProjection({ type: useAtlas.getState().globe ? "globe" : "mercator" });
       installOverlays(map);
-      readyRef.current = true;
       setReady(true);
     });
     let timer: ReturnType<typeof setTimeout>;
@@ -244,7 +270,6 @@ export default function MapView() {
     map.on("mouseout", () => { if (tipRef.current) tipRef.current.style.display = "none"; });
     return () => {
       clearTimeout(timer);
-      readyRef.current = false;
       map.remove();
       mapRef.current = null;
     };
@@ -321,13 +346,15 @@ export default function MapView() {
     let raf = 0;
     const t0 = performance.now();
     const tick = (now: number) => {
-      const k = ((now - t0) % 1800) / 1800;
+      const elapsed = Math.max(0, now - t0);
+      const complete = elapsed >= 3600;
+      const k = complete ? 0 : (elapsed % 1800) / 1800;
       if (map.getLayer("selected")) {
         map.setPaintProperty("selected", "circle-radius", 10 + k * 22);
         map.setPaintProperty("selected", "circle-opacity", 0.22 * (1 - k));
         map.setPaintProperty("selected", "circle-stroke-opacity", 1 - k);
       }
-      raf = requestAnimationFrame(tick);
+      if (!complete) raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
@@ -339,59 +366,46 @@ export default function MapView() {
   }, [layers, ready]);
   useEffect(() => {
     const map = mapRef.current;
-    if (map && ready) map.setProjection({ type: globe ? "globe" : "mercator" });
+    const type = globe ? "globe" : "mercator";
+    if (map && ready && map.getLayer("countries-fill") && map.getProjection()?.type !== type) map.setProjection({ type });
   }, [globe, ready]);
   // theme: restyle then overlays are re-installed on style.load
-  const appliedTheme = useRef(theme);
+  const appliedStyle = useRef({ theme, remote });
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || appliedTheme.current === theme) return;
-    appliedTheme.current = theme;
+    if (!map || (appliedStyle.current.theme === theme && appliedStyle.current.remote === remote)) return;
+    appliedStyle.current = { theme, remote };
     setReady(false);
-    map.setStyle(baseStyle(theme));
-  }, [theme]);
-  // frame the trip when it is opened
-  const tripId = activeTrip?.id;
+    map.setStyle(baseStyle(theme, remote), { diff: false });
+  }, [theme, remote]);
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !ready || !tripId) return;
-    const pts = legs.flatMap((l) => [l.from, l.to]);
-    if (!pts.length) return;
-    const b = pts.reduce((acc, [x, y]) => ({ w: Math.min(acc.w, x), e: Math.max(acc.e, x), s: Math.min(acc.s, y), n: Math.max(acc.n, y) }), { w: 180, e: -180, s: 90, n: -90 });
-    const wide = window.innerWidth >= 768;
-    map.fitBounds([[b.w, b.s], [b.e, b.n]], { padding: { top: 80, bottom: wide ? 80 : 360, left: 80, right: wide ? 420 : 60 }, maxZoom: 6, duration: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 1200 });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tripId, ready, legs.length]);
-  // Frame the user's places: once on first load (no saved camera) and whenever the "show all my places" button is pressed.
-  const frameMine = (animate: boolean) => {
-    const map = mapRef.current;
-    if (!map) return;
-    const pts = mineGeo.features.map((f) => f.geometry.coordinates as [number, number]);
-    if (!pts.length) return;
-    const b = pts.reduce((a, [x, y]) => ({ w: Math.min(a.w, x), e: Math.max(a.e, x), s: Math.min(a.s, y), n: Math.max(a.n, y) }), { w: 180, e: -180, s: 90, n: -90 });
-    const wide = window.innerWidth >= 768;
-    const open = useAtlas.getState().panel !== "none";
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    map.fitBounds([[b.w, b.s], [b.e, b.n]], { padding: { top: 90, bottom: wide ? 60 : open ? Math.round(window.innerHeight * 0.45) : 110, left: 50, right: wide ? (open ? 420 : 60) : 74 }, maxZoom: 6, duration: animate && !reduce ? 1200 : 0 });
-  };
+    if (map && ready) framePoints(map, JSON.parse(tripFrame) as LngLat[], 650);
+  }, [tripFrame, preview, ready]);
   useEffect(() => {
-    if (!ready || !hydrated || didFit.current) return;
+    const map = mapRef.current;
+    if (!map || !ready || !hydrated || didFit.current) return;
     didFit.current = true;
-    if (!useAtlas.getState().camera) frameMine(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, hydrated]);
+    const saved = useAtlas.getState().camera;
+    if (saved) map.jumpTo({ center: [saved.lng, saved.lat], zoom: saved.zoom, bearing: saved.bearing, pitch: saved.pitch });
+    else if (!useAtlas.getState().focus) framePoints(map, ownPoints, 0);
+  }, [ready, hydrated, ownPoints]);
   useEffect(() => {
-    if (fitTick > 0) frameMine(true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (mapRef.current && fitTick > 0) {
+      const points = useAtlas.getState().places.flatMap((place) => {
+        const point = coordsOfPlace(place);
+        return point ? [point] : [];
+      });
+      framePoints(mapRef.current, points, 650);
+    }
   }, [fitTick]);
   // fly requests
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !focus) return;
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    // on phones the bottom sheet covers the lower part of the map: keep the target in the visible top part
-    const opts = { center: [focus.lng, focus.lat] as [number, number], zoom: focus.zoom, padding: { top: 0, left: 0, right: 0, bottom: window.innerWidth < 768 ? Math.round(window.innerHeight * 0.4) : 0 } };
-    if (reduce) map.jumpTo(opts); else map.flyTo({ ...opts, essential: false, duration: 1600 });
+    map.resize();
+    const opts = { center: [focus.lng, focus.lat] as [number, number], zoom: focus.zoom };
+    if (reduceMotion()) map.jumpTo(opts); else map.flyTo({ ...opts, duration: 800 });
   }, [focus]);
 
   return (
@@ -399,11 +413,17 @@ export default function MapView() {
       <div ref={el} className="h-full w-full" data-testid="map" />
       {/* hover name (mouse only; touch users get the name from the side panel on tap) */}
       <div ref={tipRef} aria-hidden className="pointer-events-none absolute left-0 top-0 z-10 hidden max-w-56 truncate rounded-lg border border-[color:var(--line)] bg-[color:var(--panel-solid)] px-2 py-1 text-xs shadow-lg" />
-      <MapControls
-        onZoom={(d) => mapRef.current?.zoomTo(mapRef.current.getZoom() + d, { duration: 250 })}
-        onNorth={() => mapRef.current?.easeTo({ bearing: 0, pitch: 0, duration: 400 })}
-      />
-      {failed && <div className="absolute inset-0 grid place-items-center p-8 text-center text-[color:var(--muted)]">{t("loadError")}</div>}
+      {!failed && <MapControls
+        onZoom={(d) => mapRef.current?.zoomTo(mapRef.current.getZoom() + d, { duration: reduceMotion() ? 0 : 200 })}
+        onNorth={() => mapRef.current?.easeTo({ bearing: 0, pitch: 0, duration: reduceMotion() ? 0 : 250 })}
+        onWorld={() => mapRef.current?.easeTo({ center: [10, 25], zoom: 1.4, bearing: 0, pitch: 0, duration: reduceMotion() ? 0 : 350 })}
+        onPin={() => {
+          const center = mapRef.current?.getCenter().wrap();
+          if (!center) return;
+          useAtlas.getState().select({ entityId: `custom:${crypto.randomUUID()}`, kind: "custom", name: "", countryIso2: null, lat: center.lat, lng: center.lng });
+        }}
+      />}
+      {failed && <div role="status" className="absolute inset-0 grid place-items-center p-8 text-center text-[color:var(--muted)]">{t("loadError")}</div>}
     </div>
   );
 }

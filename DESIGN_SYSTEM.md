@@ -1,6 +1,6 @@
 # DESIGN SYSTEM
 
-Dark-first, map-centric, premium and calm. The map is the hero; panels float over it.
+The world map is the primary browsing surface. Solid workspaces give lists, photos and forms a consistent background in both themes.
 
 ## Tokens (`src/app/globals.css`)
 | Token | Dark | Light | Use |
@@ -22,7 +22,7 @@ visited · current residence · former residence · planned · wishlist · trans
 Geist Sans / Geist Mono (self-hosted by `next/font`). Rounded 12–24px surfaces, 1px translucent borders, restrained shadows. Icons: Lucide.
 
 ## Layout
-Desktop: 96px nav rail + map + 24rem floating right panel. Mobile (<768px): full-bleed map + bottom sheet (max 68dvh) + bottom tab bar (icon-only below 430px, labels kept for screen readers). Safe-area insets respected.
+At desktop and tablet sizes, a navigation rail and a side workspace sit beside the live map. Phones use a four-item bottom bar with visible labels, including wide, short touch viewports in landscape. Lists, settings, gallery, trip editing and the journal use the full workspace. A place opens in an expandable sheet, and trip playback can use the same split view. Short landscape viewports use the full workspace. During text entry, the mobile workspace follows the visual viewport and keeps the focused field within its scroll area.
 
 ## Interaction & accessibility
 Keyboard: `Ctrl/Cmd+K` search, `Esc` closes panel/lightbox, all controls reachable; lightbox traps focus and returns it. The places list is the accessible alternative to the map. Motion is subtle; `prefers-reduced-motion` honoured.

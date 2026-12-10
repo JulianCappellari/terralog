@@ -4,6 +4,10 @@
     "tagline": "Your personal world atlas"
   },
   "nav": {
+    "primary": "Main navigation",
+    "place": "Place details",
+    "more": "More",
+    "journal": "Journal",
     "map": "Map",
     "stats": "Stats",
     "places": "Places",
@@ -13,7 +17,7 @@
     "gallery": "Photos"
   },
   "search": {
-    "placeholder": "Search a city, country or coordinates…",
+    "placeholder": "City, country or coordinates",
     "recent": "Recent",
     "none": "No results",
     "country": "Country",
@@ -21,7 +25,20 @@
     "coords": "Coordinates",
     "label": "Search places"
   },
+  "offline": {
+    "title": "Offline access",
+    "badge": "Offline",
+    "idle": "Prepare the atlas to use the map and your data without internet access.",
+    "preparing": "Preparing the atlas for offline use…",
+    "ready": "Atlas ready offline. The base map, search, and your data are available.",
+    "failed": "The atlas could not be prepared. Try again when connected.",
+    "unavailable": "Offline preparation is available in the production app with a supported browser.",
+    "prepare": "Prepare for offline use",
+    "recheck": "Check again"
+  },
   "map": {
+    "world": "Return to world view",
+    "pinCenter": "Create a place at the map center",
     "globe": "3D globe",
     "flat": "Flat map",
     "layers": "Layers",
@@ -70,6 +87,10 @@
     "customName": "Place name",
     "customPlace": "Custom place",
     "saveCustom": "Create place",
+    "saveName": "Save name",
+    "customSaved": "Place saved",
+    "unpinCustom": "Unpin place",
+    "customUnpinned": "Place unpinned",
     "ref": "Reference"
   },
   "visit": {
@@ -89,6 +110,7 @@
     "dateHint": "You can leave month and day empty if you don't remember.",
     "future": "Future date: it will be saved as a planned trip.",
     "save": "Save visit",
+    "saved": "Visit saved",
     "cancel": "Cancel",
     "cancelledState": "Cancelled",
     "planned": "Planned",
@@ -127,6 +149,12 @@
     "criterionNote": "195 = 193 UN members + Holy See and Palestine. Dependent territories, Taiwan and Kosovo are outside the initial criterion but are still recorded."
   },
   "places": {
+    "sort": "Sort places",
+    "filterStatus": "Filter by status",
+    "sortName": "Name",
+    "sortRecent": "Last edited first",
+    "noMatch": "No places match these filters.",
+    "explore": "Search the map",
     "title": "My places",
     "empty": "You haven't saved any places yet.",
     "filterAll": "All",
@@ -198,6 +226,9 @@
     "credits": "Data: Natural Earth (public domain), GeoNames (CC BY 4.0) and mledoze/countries (ODbL). Map: MapLibre GL."
   },
   "common": {
+    "details": "View full details",
+    "showMap": "Show map and details",
+    "dismissKeyboard": "Hide keyboard",
     "loading": "Loading…",
     "error": "Something went wrong",
     "retry": "Retry",
@@ -478,5 +509,17 @@
     "search": "Search for a place",
     "import": "Import data",
     "close": "Close welcome"
+  },
+  "journal": {
+    "title": "Journal",
+    "description": "Your visits, residences and stopovers, ordered by date.",
+    "filter": "Filter entries",
+    "all": "All",
+    "completed": "Completed",
+    "planned": "Planned",
+    "cancelled": "Cancelled",
+    "empty": "Your entries will appear here after you add a visit.",
+    "noMatch": "There are no entries with this status.",
+    "explore": "Explore the map"
   }
 }

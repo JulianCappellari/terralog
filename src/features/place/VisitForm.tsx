@@ -1,8 +1,8 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Star } from "lucide-react";
-import type { PartialDate, Visit, VisitKind } from "@/domain/types";
+import { daysInMonth, type PartialDate, type Visit, type VisitKind } from "@/domain/types";
 import { isFutureDate } from "@/domain/rules/commands";
 import { useAtlas } from "@/store/atlas";
 import { cn } from "@/lib/cn";
@@ -19,14 +19,14 @@ export interface VisitValues {
 interface DateDraft { y: string; m: string; d: string }
 const toDraft = (d: PartialDate | null | undefined): DateDraft => ({ y: d ? String(d.year) : "", m: d?.month ? String(d.month) : "", d: d?.day ? String(d.day) : "" });
 function fromDraft(x: DateDraft): PartialDate | null | "bad-year" | "bad-day" {
-  if (!x.y.trim()) return null;
+  if (!x.y.trim()) return x.m || x.d ? "bad-year" : null;
   const year = Number(x.y);
   if (!Number.isInteger(year) || year < 1800 || year > 2200) return "bad-year";
   const month = x.m ? Number(x.m) : undefined;
   let day: number | undefined;
   if (x.d) {
     day = Number(x.d);
-    const max = new Date(year, month ?? 1, 0).getDate();
+    const max = daysInMonth(year, month ?? 1);
     if (!month || !Number.isInteger(day) || day < 1 || day > max) return "bad-day";
   }
   return { year, ...(month ? { month } : {}), ...(day ? { day } : {}) };
@@ -63,6 +63,9 @@ export function VisitForm({ initial, onSubmit, onCancel }: { initial?: Visit; on
   const [notes, setNotes] = useState(initial?.notes ?? "");
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
+  const kindId = useId();
+  useEffect(() => { formRef.current?.focus(); }, []);
 
   const s = fromDraft(start);
   const future = typeof s === "object" && s !== null && isFutureDate(s);
@@ -86,10 +89,10 @@ export function VisitForm({ initial, onSubmit, onCancel }: { initial?: Visit; on
   }
 
   return (
-    <form onSubmit={submit} className="space-y-3 rounded-2xl border border-[color:var(--line)] bg-[color:var(--panel-hi)] p-3" aria-label={t("save")}>
+    <form ref={formRef} tabIndex={-1} onSubmit={submit} className="space-y-3 rounded-xl border border-[color:var(--line)] bg-[color:var(--panel-hi)] p-3" aria-label={t("save")}>
       <div>
-        <label className="mb-1 block text-xs font-medium text-[color:var(--muted)]" htmlFor="visit-kind">{t("kind")}</label>
-        <select id="visit-kind" className={cn(field, "w-full")} value={kind} onChange={(e) => setKind(e.target.value as VisitKind)}>
+        <label className="mb-1 block text-xs font-medium text-[color:var(--muted)]" htmlFor={kindId}>{t("kind")}</label>
+        <select id={kindId} className={cn(field, "w-full")} value={kind} onChange={(e) => setKind(e.target.value as VisitKind)}>
           <option value="visit">{t("kinds.visit")}</option>
           <option value="residence">{t("kinds.residence")}</option>
           <option value="transit">{t("kinds.transit")}</option>
@@ -101,9 +104,9 @@ export function VisitForm({ initial, onSubmit, onCancel }: { initial?: Visit; on
       )}
       <DateFields idp="e" label={t("end")} value={end} onChange={setEnd} disabled={kind === "residence" && ongoing} />
       <p className="text-xs text-[color:var(--muted)]">{future ? t("future") : t("dateHint")}</p>
-      <div role="radiogroup" aria-label={t("rating")} className="flex items-center gap-1">
+      <div role="group" aria-label={t("rating")} className="flex items-center gap-1">
         {[1, 2, 3, 4, 5].map((n) => (
-          <button type="button" key={n} role="radio" aria-checked={rating === n} aria-label={`${n}`} onClick={() => setRating(rating === n ? null : n)} className="rounded p-1 focus-visible:outline-2 focus-visible:outline-[color:var(--accent)]">
+          <button type="button" key={n} aria-pressed={rating === n} aria-label={`${n}/5`} onClick={() => setRating(rating === n ? null : n)} className="grid size-8 place-items-center rounded focus-visible:outline-2 focus-visible:outline-[color:var(--accent)] max-md:size-11">
             <Star className={cn("size-5", rating !== null && n <= rating ? "fill-amber-400 text-[color:var(--warn)]" : "text-[color:var(--muted)]")} />
           </button>
         ))}

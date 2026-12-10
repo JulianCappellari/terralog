@@ -387,7 +387,7 @@ test("Esc closes the side panel; places list filters by name or country", async 
   await filter.fill("BARCE");
   await expect(list).toContainText("Barcelona");
   await filter.fill("zzz");
-  await expect(page.getByText("Todavía no guardaste lugares.")).toBeVisible();
+  await expect(page.getByText("Ningún lugar coincide con estos filtros.")).toBeVisible();
   await page.locator("main").click({ position: { x: 300, y: 400 } }); // leave the input
   await page.keyboard.press("Escape");
   await expect(page.getByRole("complementary")).toHaveCount(0);
@@ -493,16 +493,22 @@ test("build a trip from visits: real itinerary CSV → 12 stops in date order", 
 
 test.describe("phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
-  test("bottom sheet: compact by default, expands/collapses by handle, swipe down closes; 'show all my places' frames them", async ({ page }) => {
+  test("mobile: full workspaces, expandable place preview and map framing", async ({ page }) => {
     page.on("dialog", (d) => void d.accept());
+    await page.getByRole("button", { name: "Más", exact: true }).click();
     await page.getByRole("button", { name: "Ajustes" }).last().click();
     await page.getByLabel("Importar visitas (CSV)").setInputFiles("examples/itinerario-europa-2025-2026.csv");
     await expect(page.getByText("12 visitas importadas")).toBeVisible({ timeout: 15_000 });
+    await page.getByRole("button", { name: "Más", exact: true }).click();
     await page.getByRole("button", { name: "Estadísticas" }).last().click();
     const sheet = page.getByRole("complementary");
     const h = async () => (await sheet.boundingBox())!.height;
-    const compact = await h();
-    expect(compact).toBeLessThan(844 * 0.5);
+    await expect.poll(h).toBeGreaterThan(844 * 0.8);
+    await expect(page.getByRole("combobox", { name: "Buscar lugares" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Mapa", exact: true }).click();
+    await page.getByRole("combobox", { name: "Buscar lugares" }).fill("barcelona");
+    await page.getByRole("option", { name: /Barcelona España/ }).first().tap();
+    await expect.poll(h).toBeLessThan(844 * 0.5);
     await page.getByRole("button", { name: "Expandir panel" }).click();
     await expect.poll(h).toBeGreaterThan(844 * 0.8);
     await page.getByRole("button", { name: "Reducir panel" }).click();
@@ -513,10 +519,12 @@ test.describe("phone", () => {
     await expect(sheet).toHaveCount(0);
     // the framing button puts every pin inside the visible map
     await page.getByRole("button", { name: "Ver todos mis lugares" }).click();
-    await page.waitForTimeout(2000);
-    const pins = await page.locator(".tl-pin").evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= 390 && r.top >= 0 && r.bottom <= 844; }));
-    expect(pins.length).toBe(11);
-    expect(pins.every(Boolean)).toBe(true);
+    await expect(page.locator(".tl-pin")).toHaveCount(11);
+    await expect.poll(() => page.locator(".tl-pin").evaluateAll((els) => els.every((e) => {
+      const r = e.getBoundingClientRect();
+      const map = e.closest(".maplibregl-map")!.getBoundingClientRect();
+      return r.left >= map.left && r.right <= map.right && r.top >= map.top && r.bottom <= map.bottom;
+    }))).toBe(true);
   });
 });
 

@@ -34,6 +34,7 @@ export const userPlaceSchema = z.object({
   lng: z.number().min(-180).max(180).nullable(),
   /** manual "I've been here" mark (countries) that is independent of any visit */
   manualVisited: z.boolean().default(false),
+  manualSaved: z.boolean().optional(),
   favorite: z.boolean().default(false),
   wishlist: z.boolean().default(false),
   tags: z.array(z.string().max(40)).max(30).default([]),

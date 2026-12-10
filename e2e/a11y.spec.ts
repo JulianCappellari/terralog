@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
 // Full axe pass (including colour contrast) over every panel in both themes.
-const PANELS = ["Viajes", "Fotos", "Pasaporte", "Estadísticas", "Lugares", "Ajustes"];
+const PANELS = ["Viajes", "Fotos", "Pasaporte", "Estadísticas", "Lugares", "Bitácora", "Ajustes"];
 
 for (const theme of ["dark", "light"] as const) {
   test(`axe (incl. contrast) — all panels — ${theme}`, async ({ page }) => {

@@ -52,5 +52,6 @@ export function isFutureDate(d: PartialDate | null, today = new Date()): boolean
  * user-authored state (manual mark, favorite, wishlist, notes). Deleting a visit never deletes the place.
  */
 export function placeIsRemovable(place: UserPlace, visits: Visit[]): boolean {
-  return !visits.some((v) => v.placeId === place.id) && !place.manualVisited && !place.favorite && !place.wishlist && !place.notes;
+  return !visits.some((v) => v.placeId === place.id) && !place.manualVisited && !place.manualSaved
+    && !place.favorite && !place.wishlist && !place.notes && !place.tags.length;
 }

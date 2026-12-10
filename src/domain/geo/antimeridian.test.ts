@@ -1,8 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { maxLngJump, repairGeometry } from "./antimeridian";
+import { maxLngJump, pointBounds, repairGeometry } from "./antimeridian";
 import { readFileSync } from "node:fs";
 
 const geo = JSON.parse(readFileSync("public/data/countries.geojson", "utf8"));
+
+describe("map framing", () => {
+  it("fits nearby points on opposite sides of the antimeridian", () => {
+    expect(pointBounds([[178, -20], [-179, -15], [177, -17]])).toEqual([[177, -20], [181, -15]]);
+  });
+  it("keeps ordinary, single and empty sets usable", () => {
+    expect(pointBounds([[-5, 40], [8, 45]])).toEqual([[-5, 40], [8, 45]]);
+    expect(pointBounds([[-88, 10]])).toEqual([[-88, 10], [-88, 10]]);
+    expect(pointBounds([])).toBeNull();
+  });
+});
 
 describe("antimeridian repair", () => {
   it("splits a ring that bridges ±180 into two polygons with no world-spanning edge", () => {

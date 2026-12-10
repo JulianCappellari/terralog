@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { TerralogDB, __setDbForTests, getDb } from "@/infrastructure/db";
-import { addVisit, deleteVisit, ensurePlace, loadAll, patchPlace, updateVisit, exportBackup } from "./repository";
+import { addVisit, addVisitForPlace, deleteVisit, ensurePlace, loadAll, patchPlace, updateVisit, exportBackup } from "./repository";
 
 const bcn = { entityId: "geonames:3128760", kind: "city" as const, name: "Barcelona", countryIso2: "ES", lat: 41.38, lng: 2.17 };
 
@@ -49,6 +49,20 @@ describe("repository", () => {
     expect(j.app).toBe("terralog");
     expect(j.places).toHaveLength(1);
   });
+  it("leaves no orphan place when its first visit is invalid", async () => {
+    await expect(addVisitForPlace(bcn, { start: { year: 2021 }, end: { year: 2020 } })).rejects.toThrow();
+    expect(await loadAll()).toEqual({ places: [], visits: [], trips: [] });
+    await expect(addVisit({ placeId: crypto.randomUUID() })).rejects.toThrow("unknown place");
+    await addVisitForPlace(bcn, { start: { year: 2021 } });
+    expect((await loadAll()).visits).toHaveLength(1);
+  });
+  it("keeps an explicitly saved custom place after removing its last visit", async () => {
+    const { saveCustomPlace } = await import("./repository");
+    const place = await saveCustomPlace({ ...bcn, kind: "custom", entityId: "custom:lookout", name: " Mirador " });
+    const visit = await addVisit({ placeId: place.id });
+    await deleteVisit(visit.id);
+    expect((await loadAll()).places).toMatchObject([{ id: place.id, name: "Mirador", manualSaved: true }]);
+  });
 });
 
 describe("restore", () => {
@@ -67,6 +81,16 @@ describe("restore", () => {
 });
 
 describe("trips", () => {
+  it("serializes immediate edits so a status change does not undo a rename", async () => {
+    const { saveTrip, updateTrip } = await import("./repository");
+    const { makeTrip } = await import("@/domain/trips/trips");
+    const trip = await saveTrip(makeTrip("Spain"));
+    await Promise.all([
+      updateTrip(trip.id, (current) => ({ ...current, name: "Catalonia" })),
+      updateTrip(trip.id, (current) => ({ ...current, status: "finished" })),
+    ]);
+    expect((await loadAll()).trips).toMatchObject([{ id: trip.id, name: "Catalonia", status: "finished" }]);
+  });
   it("saves, rejects unknown places, keeps places used by trips, round-trips in backup", async () => {
     const { saveTrip, restoreBackup } = await import("./repository");
     const { makeTrip, makeStop } = await import("@/domain/trips/trips");
@@ -124,5 +148,24 @@ describe("media", () => {
   it("rejects invalid metadata", async () => {
     const { addMedia } = await import("./repository");
     await expect(addMedia({ meta: { ...meta(), exifLat: 123 }, thumb: new Blob(), full: new Blob() })).rejects.toThrow();
+  });
+  it("keeps photos and clears links when their visit or trip is deleted", async () => {
+    const { addMedia, deleteTrip, loadMedia, saveTrip } = await import("./repository");
+    const { makeTrip } = await import("@/domain/trips/trips");
+    const p = await ensurePlace(bcn);
+    const v = await addVisit({ placeId: p.id });
+    const t = await saveTrip(makeTrip("Spain"));
+    const photo = await addMedia({ meta: { ...meta(), placeId: p.id, visitId: v.id, tripId: t.id }, thumb: new Blob(), full: new Blob() });
+    await Promise.all([deleteVisit(v.id), deleteTrip(t.id)]);
+    expect(await loadMedia()).toMatchObject([{ id: photo.id, placeId: p.id, visitId: null, tripId: null }]);
+  });
+  it("creates just one visit when a photo is submitted twice", async () => {
+    const { addMedia, createVisitFromPhoto, loadMedia } = await import("./repository");
+    const place = await ensurePlace(bcn);
+    const photo = await addMedia({ meta: { ...meta(), placeId: place.id, takenAt: new Date(2021, 3, 15, 12).getTime() }, thumb: new Blob(), full: new Blob() });
+    await Promise.all([createVisitFromPhoto(photo.id), createVisitFromPhoto(photo.id)]);
+    const { visits } = await loadAll();
+    expect(visits).toMatchObject([{ placeId: place.id, start: { year: 2021, month: 4, day: 15 } }]);
+    expect((await loadMedia())[0].visitId).toBe(visits[0].id);
   });
 });
