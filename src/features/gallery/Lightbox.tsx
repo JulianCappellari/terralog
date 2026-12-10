@@ -12,6 +12,7 @@ import { cn } from "@/lib/cn";
 
 export function Lightbox({ items, index, onIndex, onClose }: { items: MediaMeta[]; index: number; onIndex(i: number): void; onClose(): void }) {
   const t = useTranslations("gallery");
+  const common = useTranslations("common");
   const places = useAtlas((s) => s.places);
   const trips = useAtlas((s) => s.trips);
   const locale = useAtlas((s) => s.locale);
@@ -63,10 +64,10 @@ export function Lightbox({ items, index, onIndex, onClose }: { items: MediaMeta[
       }}>
       <div className="flex items-center justify-between gap-2 p-3">
         <p className="min-w-0 truncate text-sm">{item.name} · {index + 1}/{items.length}</p>
-        <div className="flex gap-1">
-          <button aria-pressed={item.favorite} aria-label={t("favorite")} onClick={() => act(() => patchMedia(item.id, { favorite: !item.favorite }))} className="grid size-10 place-items-center rounded-xl hover:bg-white/10"><Heart className={cn("size-5", item.favorite && "fill-pink-400 text-pink-400")} /></button>
-          <button aria-label={t("delete")} onClick={() => setConfirmId(item.id)} className="grid size-10 place-items-center rounded-xl text-rose-300 hover:bg-white/10"><Trash2 className="size-5" /></button>
-          <button ref={closeRef} aria-label={t("close")} onClick={onClose} className="grid size-10 place-items-center rounded-xl hover:bg-white/10"><X className="size-5" /></button>
+        <div className="flex shrink-0 gap-1">
+          <button aria-pressed={item.favorite} aria-label={t("favorite")} onClick={() => act(() => patchMedia(item.id, { favorite: !item.favorite }))} className="grid size-11 place-items-center rounded-xl hover:bg-white/10"><Heart className={cn("size-5", item.favorite && "fill-pink-400 text-pink-400")} aria-hidden /></button>
+          <button aria-label={t("delete")} onClick={() => setConfirmId(item.id)} className="grid size-11 place-items-center rounded-xl text-rose-300 hover:bg-white/10"><Trash2 className="size-5" aria-hidden /></button>
+          <button ref={closeRef} aria-label={t("close")} onClick={onClose} className="grid size-11 place-items-center rounded-xl hover:bg-white/10"><X className="size-5" aria-hidden /></button>
         </div>
       </div>
       <div className="relative flex min-h-0 flex-1 items-center justify-center px-12">
@@ -98,9 +99,9 @@ export function Lightbox({ items, index, onIndex, onClose }: { items: MediaMeta[
           )}
         </div>
         {confirm && (
-          <div role="alertdialog" aria-label={t("delete")} className="flex items-center justify-between gap-2 rounded-lg bg-rose-500/20 p-2">
+          <div role="alertdialog" aria-label={t("delete")} className="space-y-2 rounded-lg bg-rose-500/20 p-3">
             <span>{t("confirmDelete")}</span>
-            <span className="flex gap-2"><button className="rounded-lg bg-rose-500 px-3 py-1 font-semibold" onClick={() => act(async () => { await deleteMedia(item.id); setConfirmId(null); if (items.length <= 1) onClose(); else onIndex(Math.max(0, index - 1)); })}>{t("delete")}</button><button className="rounded-lg px-3 py-1 hover:bg-white/10" onClick={() => setConfirmId(null)}>×</button></span>
+            <div className="flex flex-wrap gap-2"><button className="atlas-button text-rose-200" onClick={() => act(async () => { await deleteMedia(item.id); setConfirmId(null); if (items.length <= 1) onClose(); else onIndex(index > 0 ? index - 1 : 1); })}>{t("delete")}</button><button className="atlas-button" onClick={() => setConfirmId(null)}>{common("cancel")}</button></div>
           </div>
         )}
       </div>

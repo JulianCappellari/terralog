@@ -5,8 +5,9 @@ import { Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { expenseCategorySchema, expenseSchema, expenseTotals, type ExpenseCategory, type Trip } from "@/domain/trips/trips";
 import { useAtlas } from "@/store/atlas";
+import { notifyError } from "@/lib/notify";
 
-const field = "h-9 min-w-0 rounded-lg border border-[color:var(--line)] bg-[color:var(--panel-hi)] px-2 text-sm";
+const labelClass = "grid min-w-0 gap-1 text-sm font-medium";
 
 export function TripExpenses({ trip }: { trip: Trip }) {
   const t = useTranslations("expenses");
@@ -24,14 +25,16 @@ export function TripExpenses({ trip }: { trip: Trip }) {
     try {
       await updateTrip(trip.id, (current) => ({ ...current, expenses: [...current.expenses, r.data] }));
       setLabel(""); setAmount("");
+    } catch (error) {
+      notifyError(error);
     } finally {
       setAdding(false);
     }
   }
 
   return (
-    <section aria-labelledby="exp-h" className="space-y-2 rounded-2xl border border-[color:var(--line)] p-3">
-      <h3 id="exp-h" className="text-sm font-semibold">{t("title")}</h3>
+    <section aria-labelledby="exp-h" className="atlas-surface space-y-3 p-3">
+      <h3 id="exp-h" className="font-semibold">{t("title")}</h3>
       {trip.expenses.length === 0 && <p className="text-xs text-[color:var(--muted)]">{t("empty")}</p>}
       <ul className="space-y-1">
         {trip.expenses.map((e) => (
@@ -45,15 +48,15 @@ export function TripExpenses({ trip }: { trip: Trip }) {
       {Object.keys(totals.byCurrency).length > 0 && (
         <p className="text-sm font-semibold tabular-nums" data-testid="expense-totals">{Object.entries(totals.byCurrency).map(([c, n]) => money(n, c)).join(" + ")}</p>
       )}
-      <div className="grid grid-cols-6 gap-2">
-        <input aria-label={t("label")} placeholder={t("label")} className={`${field} col-span-6`} maxLength={120} value={label} onChange={(e) => setLabel(e.target.value)} />
-        <input aria-label={t("amount")} placeholder={t("amount")} inputMode="decimal" className={`${field} col-span-3 min-[400px]:col-span-2`} value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d,.]/g, ""))} />
-        <input aria-label={t("currency")} placeholder="EUR" maxLength={3} className={`${field} col-span-3 uppercase min-[400px]:col-span-2`} value={cur} onChange={(e) => setCur(e.target.value.toUpperCase().replace(/[^A-Z]/g, ""))} />
-        <select aria-label={t("category")} className={`${field} col-span-6 min-[400px]:col-span-2`} value={cat} onChange={(e) => setCat(e.target.value as ExpenseCategory)}>
+      <form className="grid grid-cols-2 gap-3" onSubmit={(event) => { event.preventDefault(); if (!adding) void add(); }}>
+        <label className={`${labelClass} col-span-2`}>{t("label")}<input className="atlas-field" maxLength={120} value={label} onChange={(e) => setLabel(e.target.value)} /></label>
+        <label className={labelClass}>{t("amount")}<input inputMode="decimal" className="atlas-field" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d,.]/g, ""))} /></label>
+        <label className={labelClass}>{t("currency")}<input placeholder="EUR" maxLength={3} className="atlas-field uppercase" value={cur} onChange={(e) => setCur(e.target.value.toUpperCase().replace(/[^A-Z]/g, ""))} /></label>
+        <label className={`${labelClass} col-span-2`}>{t("category")}<select className="atlas-field" value={cat} onChange={(e) => setCat(e.target.value as ExpenseCategory)}>
           {expenseCategorySchema.options.map((c) => <option key={c} value={c}>{t(`cat.${c}`)}</option>)}
-        </select>
-        <button disabled={adding} onClick={() => void add()} className="col-span-6 inline-flex h-9 items-center justify-center gap-1.5 rounded-xl bg-[color:var(--accent)] text-sm font-semibold text-[color:var(--on-accent)]"><Plus className="size-4" />{t("add")}</button>
-      </div>
+        </select></label>
+        <button type="submit" disabled={adding} aria-busy={adding} className="atlas-button col-span-2 justify-self-start"><Plus className="size-4" aria-hidden />{t("add")}</button>
+      </form>
       <p className="text-[11px] text-[color:var(--muted)]">{t("note")}</p>
     </section>
   );

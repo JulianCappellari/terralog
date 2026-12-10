@@ -1,8 +1,10 @@
 # Latest handoff
 
-- Updated 2026-12-10 ART by Codex. [T-017](../sessions/2026-12/20261210-T-017.md) adjusts the iPhone Home Screen layout and updates dense saved markers. Baseline `2f2eb33` delivered T-014 and T-015 in [T-016](../sessions/2026-12/20261210-T-016.md).
+- Updated 2026-12-10 ART by Codex. [T-018](../sessions/2026-12/20261210-T-018.md) audits and improves the atlas workspaces, starting from `05999f6`, the [T-017](../sessions/2026-12/20261210-T-017.md) iPhone Home Screen release.
+- Trips show the saved list first. Manual and visit-based creation are explicit, with native, labeled date inputs that stack in narrow panels and report reversed ranges. A route button and the stop search are available at the top of trip detail. Playback updates are isolated from the list.
+- Shared workspace headings, inputs and controls improve navigation, filters, photos, journal, settings and passport consistency. Search can clear its input, and settings provide shortcuts to offline use and backups.
 - The installed app opts out of the translucent iOS status bar, aligns bottom navigation to the visible viewport after resume and preserves the keyboard behavior. The worker revalidates online pages and updates on foreground or reconnection. Dense markers retain pin shapes and touch selection while rendering in MapLibre.
 - Place, trips and passport panels scroll natively on touch. The keyboard focus handler repositions fields when focus or viewport size changes. [MapView](../../src/features/map/MapView.tsx) caps touch rendering density, restores pins, and supports **Mi ubicación**. **Registrar hoy** prefills a visit date.
 - [PassportPanel](../../src/features/passport/PassportPanel.tsx) edits the style of each country's stamp. IndexedDB and optional backup styles preserve customization. SVG export includes the saved designs.
 - New compass-pin brand and installed-app assets. SEO exposes `/acerca`, structured data, sharing metadata, robots and sitemap. Set `NEXT_PUBLIC_SITE_URL` for a custom production origin. Vercel's production hostname is the fallback.
-- PASS: 112 Vitest, 38 Edge, 3 Edge production, 4 WebKit with iPhone 15 profile, build, lint, typecheck and diff check. NOT_RUN: installed viewport on physical iPhone. Map filters in [T-014](../sessions/2026-12/20261210-T-014.md).
+- PASS: 112 Vitest, 38 Edge, 3 Edge production, 6 WebKit with iPhone 15 profile, build, lint, typecheck and diff check. NOT_RUN: native date picker and installed viewport on a physical iPhone. Map filters in [T-014](../sessions/2026-12/20261210-T-014.md).

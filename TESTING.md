@@ -4,6 +4,7 @@
 - `pnpm e2e` runs the development suite on Microsoft Edge, covering desktop and mobile workflows and axe checks in both themes. Touch tests send a drag, a two-finger pinch and a swipe inside the map sheet. They also cover the location marker, registering a visit for today and customizing and exporting a passport stamp.
 - `pnpm e2e:prod` builds the app and checks CSP, public metadata, and offline access starting from the first visit.
 - `pnpm exec playwright install webkit` installs the browser for `pnpm e2e:iphone`. This production suite uses Playwright WebKit with the iPhone 15 profile and verifies the touch sheet, focus and keyboard space, and offline reopening. It models the installed app's viewport and resume event, plus the keyboard's resize and scroll events, while WebKit renders the interface.
+- At 320 CSS pixels, the WebKit suite checks the trip list, trip date geometry and reversed-range validation, focus after cancelling, and horizontal bounds across the main workspaces.
 
 ## Physical iPhone check
 

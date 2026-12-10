@@ -8,16 +8,17 @@ import { passportEntries, passportSvg, stampSvg, type PassportEntry } from "@/do
 import { defaultStampStyle, STAMP_INKS, STAMP_MOTIFS, STAMP_SHAPES, stampStyleSchema, type StampStyle } from "@/domain/passport/stampStyle";
 import { download } from "@/lib/download";
 import { cn } from "@/lib/cn";
+import { WorkspaceHeader } from "@/components/WorkspaceHeader";
 
-function Stamp({ entry, style, locale, label }: { entry: PassportEntry; style?: StampStyle; locale: "es" | "en"; label: string }) {
+function Stamp({ entry, style, locale, label, eager = false }: { entry: PassportEntry; style?: StampStyle; locale: "es" | "en"; label: string; eager?: boolean }) {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 140">${stampSvg(entry, locale, 0, 0, style)}</svg>`;
   return (
     // eslint-disable-next-line @next/next/no-img-element
-    <img alt={label} src={`data:image/svg+xml;utf8,${encodeURIComponent(svg)}`} className="aspect-square w-full rounded-lg bg-[#f5eee2]" />
+    <img alt={label} src={`data:image/svg+xml;utf8,${encodeURIComponent(svg)}`} loading={eager ? "eager" : "lazy"} decoding="async" className="aspect-square w-full rounded-lg bg-[#f5eee2]" />
   );
 }
 
-const field = "min-h-11 w-full rounded-lg border border-[color:var(--line)] bg-[color:var(--panel-solid)] px-3 text-sm";
+const field = "atlas-field";
 
 function StampEditor({ entry, style, locale, onBack }: { entry: PassportEntry; style?: StampStyle; locale: "es" | "en"; onBack(): void }) {
   const t = useTranslations("passport");
@@ -44,7 +45,7 @@ function StampEditor({ entry, style, locale, onBack }: { entry: PassportEntry; s
         <button type="button" onClick={onBack} aria-label={t("back")} className="grid size-11 shrink-0 place-items-center rounded-lg hover:bg-[color:var(--panel-hi)]"><ArrowLeft className="size-5" aria-hidden /></button>
         <h2 ref={title} tabIndex={-1} className="text-lg font-semibold">{entry.name[locale]}</h2>
       </header>
-      <div className="mx-auto w-36 rounded-xl border border-[#d7c5ac] bg-[#f5eee2] p-1"><Stamp entry={entry} style={draft} locale={locale} label={t("preview")} /></div>
+      <div className="mx-auto w-36 rounded-xl border border-[#d7c5ac] bg-[#f5eee2] p-1"><Stamp entry={entry} style={draft} locale={locale} label={t("preview")} eager /></div>
       <form aria-label={t("edit", { name: entry.name[locale] })} className="space-y-3" onSubmit={(event) => { event.preventDefault(); void save(draft); }}>
         <fieldset disabled={saving} className="space-y-2">
           <legend className="text-sm font-medium">{t("ink")}</legend>
@@ -99,10 +100,8 @@ export function PassportPanel() {
     <div ref={scroll} className="atlas-scroll h-full overflow-y-auto p-4">
       {entry ? <StampEditor key={entry.iso2} entry={entry} style={styles[entry.iso2]} locale={locale} onBack={() => setSelected(null)} /> : (
         <>
-          <header className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <div><h2 className="text-xl font-semibold">{t("title")}</h2><p className="mt-1 text-xs text-[color:var(--muted)]">{t("countries", { n: entries.length })} · {t("unofficial")}</p></div>
-            <button disabled={!entries.length} onClick={() => download("terralog-passport.svg", passportSvg(entries, t("title"), locale, styles), "image/svg+xml")} className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-[color:var(--line)] px-3 text-sm hover:bg-[color:var(--panel-hi)]"><Download className="size-4" aria-hidden />{t("export")}</button>
-          </header>
+          <div className="mb-4"><WorkspaceHeader title={t("title")} description={`${t("countries", { n: entries.length })} · ${t("unofficial")}`}
+            actions={entries.length > 0 && <button onClick={() => download("terralog-passport.svg", passportSvg(entries, t("title"), locale, styles), "image/svg+xml")} className="atlas-button"><Download className="size-4" aria-hidden />{t("export")}</button>} /></div>
           {entries.length === 0 ? <p className="rounded-xl border border-dashed border-[color:var(--line)] p-4 text-sm text-[color:var(--muted)]">{t("empty")}</p> : (
             <ul className="grid grid-cols-2 content-start gap-2" aria-label={t("title")}>
               {entries.map((item) => (

@@ -2,7 +2,7 @@
 import { Flag } from "@/components/Flag";
 import { useEffect, useMemo, useRef, useState, useId } from "react";
 import { useTranslations } from "next-intl";
-import { Clock, Globe, MapPin, Search, Crosshair } from "lucide-react";
+import { Clock, Globe, MapPin, Search, Crosshair, X } from "lucide-react";
 import { useAtlas, type Target } from "@/store/atlas";
 import { COUNTRIES, COUNTRY_BY_ISO, loadCities } from "@/domain/geo/reference";
 import { createGeoSearch, type SearchHit } from "@/domain/search/geoSearch";
@@ -80,7 +80,7 @@ export function SearchBox({ className, onChoose, placeholder }: { className?: st
 
   return (
     <div className={cn("relative", className)}>
-      <div className="flex h-11 items-center gap-2 rounded-2xl border border-[color:var(--line)] bg-[color:var(--panel)] px-3 shadow-lg backdrop-blur focus-within:ring-2 focus-within:ring-[color:var(--accent)]">
+      <div className="flex min-h-11 items-center gap-2 rounded-xl border border-[color:var(--line)] bg-[color:var(--panel-solid)] pl-3 shadow-sm focus-within:ring-2 focus-within:ring-[color:var(--accent)]">
         <Search className="size-4 shrink-0 text-[color:var(--muted)]" aria-hidden />
         <input
           ref={inputRef}
@@ -96,7 +96,7 @@ export function SearchBox({ className, onChoose, placeholder }: { className?: st
           disabled={!hydrated}
           value={q}
           placeholder={placeholder ?? t("placeholder")}
-          className="min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-[color:var(--muted)] md:text-sm"
+          className="min-h-11 min-w-0 flex-1 bg-transparent pr-2 text-base outline-none placeholder:text-[color:var(--muted)] md:text-sm"
           onChange={(e) => { cancelClose(); setQ(e.target.value); setOpen(true); setActive(0); }}
           onFocus={() => { cancelClose(); setOpen(true); }}
           onBlur={() => { cancelClose(); closeTimer.current = setTimeout(() => setOpen(false), 150); }}
@@ -113,7 +113,9 @@ export function SearchBox({ className, onChoose, placeholder }: { className?: st
             } else if (e.key === "Escape" && open) { e.preventDefault(); setOpen(false); }
           }}
         />
-        {!placeholder && <kbd className="hidden rounded border border-[color:var(--line)] px-1.5 text-[10px] text-[color:var(--muted)] min-[1100px]:block">Ctrl K</kbd>}
+        {q ? <button type="button" aria-label={t("clearQuery")} className="grid size-11 shrink-0 place-items-center rounded-lg text-[color:var(--muted)] hover:text-[color:var(--fg)]"
+          onPointerDown={(event) => event.preventDefault()} onClick={() => { cancelClose(); setQ(""); setActive(0); setOpen(true); inputRef.current?.focus(); }}><X className="size-4" aria-hidden /></button>
+          : !placeholder && <kbd className="mr-2 hidden rounded border border-[color:var(--line)] px-1.5 text-[10px] text-[color:var(--muted)] min-[1100px]:block">Ctrl K</kbd>}
       </div>
       {noResults && <p role="status" className="atlas-search-results px-3 py-3 text-sm text-[color:var(--muted)]">{t("none")}</p>}
       {showOptions && (

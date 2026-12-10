@@ -478,6 +478,7 @@ test("build a trip from visits: real itinerary CSV → 12 stops in date order", 
   await page.getByLabel("Importar visitas (CSV)").setInputFiles("examples/itinerario-europa-2025-2026.csv");
   await expect(page.getByText("12 visitas importadas")).toBeVisible({ timeout: 15_000 });
   await page.getByRole("button", { name: "Viajes" }).first().click();
+  await page.getByRole("button", { name: "Desde mis visitas", exact: true }).click();
   const form = page.getByRole("form", { name: "Armar desde mis visitas" });
   await form.getByLabel("Desde").fill("2025-12-01");
   await form.getByLabel("Hasta").fill("2026-01-31");

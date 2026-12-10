@@ -2,7 +2,7 @@
 import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import { Toaster } from "sonner";
+import { toast, Toaster } from "sonner";
 import { X, BarChart3, BookMarked, CalendarDays, Camera, ChevronRight, Ellipsis, Keyboard, List, Map as MapIcon, Route, Settings, WifiOff } from "lucide-react";
 import { useAtlas, type Panel } from "@/store/atlas";
 import { Welcome } from "@/features/onboarding/Welcome";
@@ -13,14 +13,20 @@ import { useMobileKeyboard } from "./useMobileKeyboard";
 import { atlasViews, preloadAtlasViews } from "./atlasViews";
 import { BrandMark } from "./BrandMark";
 import { prepareOfflineAtlas, useConnection } from "@/lib/offlineAtlas";
+import { WorkspaceHeader } from "./WorkspaceHeader";
 
-const StatsPanel = dynamic(atlasViews.StatsPanel, { ssr: false });
-const PlacesList = dynamic(atlasViews.PlacesList, { ssr: false });
-const SettingsPanel = dynamic(atlasViews.SettingsPanel, { ssr: false });
-const TripsPanel = dynamic(atlasViews.TripsPanel, { ssr: false });
-const PassportPanel = dynamic(atlasViews.PassportPanel, { ssr: false });
-const GalleryPanel = dynamic(atlasViews.GalleryPanel, { ssr: false });
-const JournalPanel = dynamic(atlasViews.JournalPanel, { ssr: false });
+function WorkspaceLoading() {
+  const t = useTranslations("common");
+  return <p className="p-4 text-sm text-[color:var(--muted)]" role="status">{t("loading")}</p>;
+}
+
+const StatsPanel = dynamic(atlasViews.StatsPanel, { ssr: false, loading: WorkspaceLoading });
+const PlacesList = dynamic(atlasViews.PlacesList, { ssr: false, loading: WorkspaceLoading });
+const SettingsPanel = dynamic(atlasViews.SettingsPanel, { ssr: false, loading: WorkspaceLoading });
+const TripsPanel = dynamic(atlasViews.TripsPanel, { ssr: false, loading: WorkspaceLoading });
+const PassportPanel = dynamic(atlasViews.PassportPanel, { ssr: false, loading: WorkspaceLoading });
+const GalleryPanel = dynamic(atlasViews.GalleryPanel, { ssr: false, loading: WorkspaceLoading });
+const JournalPanel = dynamic(atlasViews.JournalPanel, { ssr: false, loading: WorkspaceLoading });
 const MapView = dynamic(atlasViews.MapView, { ssr: false, loading: () => <div className="absolute inset-0 animate-pulse bg-[color:var(--bg)]" /> });
 
 function prepareInBackground() {
@@ -99,6 +105,7 @@ export function AppShell() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
   const go = (p: Panel) => {
+    if (p !== panel) toast.dismiss();
     if (p === "none") select(null);
     if (p === "gallery") useAtlas.getState().openGallery();
     else setPanel(p);
@@ -180,12 +187,12 @@ export function AppShell() {
               {panel === "settings" && <SettingsPanel />}
               {panel === "journal" && <JournalPanel />}
               {panel === "more" && (
-                <div className="h-full overflow-y-auto px-4 py-5">
-                  <h2 className="mb-4 text-xl font-semibold tracking-tight">{t("nav.more")}</h2>
-                  <ul className="divide-y divide-[color:var(--line)] rounded-xl border border-[color:var(--line)]">
+                <div className="atlas-scroll h-full space-y-4 overflow-y-auto p-4">
+                  <WorkspaceHeader title={t("nav.more")} />
+                  <ul className="atlas-surface atlas-list">
                     {MORE.map(({ id, key, icon: Icon }) => (
                       <li key={id}>
-                        <button className="flex min-h-14 w-full items-center gap-3 px-4 text-left text-sm font-medium hover:bg-[color:var(--panel-hi)]" onClick={() => go(id)}>
+                        <button className="atlas-row font-medium" onClick={() => go(id)}>
                           <Icon className="size-5 text-[color:var(--accent)]" aria-hidden />
                           <span className="flex-1">{t(`nav.${key}`)}</span>
                           <ChevronRight className="size-4 text-[color:var(--muted)]" aria-hidden />
@@ -217,7 +224,7 @@ export function AppShell() {
           <Keyboard className="size-4" aria-hidden />{t("common.dismissKeyboard")}
         </button>
       </div>
-      <Toaster theme={theme} position="bottom-center" mobileOffset={{ bottom: "calc(4.5rem + env(safe-area-inset-bottom))", left: 16, right: 12 }} richColors closeButton />
+      <Toaster theme={theme} position="bottom-center" mobileOffset={{ bottom: "calc(5rem + env(safe-area-inset-bottom))", left: 16, right: 16 }} richColors closeButton />
     </div>
   );
 }

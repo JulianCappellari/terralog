@@ -1,5 +1,6 @@
 "use client";
 import { useMemo, useRef, useState } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { Heart, ImagePlus } from "lucide-react";
@@ -10,6 +11,7 @@ import { suggestionsFor, type MediaMeta } from "@/domain/media/media";
 import { useObjectUrl } from "./useObjectUrl";
 import { Lightbox } from "./Lightbox";
 import { cn } from "@/lib/cn";
+import { WorkspaceHeader } from "@/components/WorkspaceHeader";
 
 type F = "all" | "fav" | "noplace" | "place";
 
@@ -17,39 +19,41 @@ function Thumb({ m, onOpen, label }: { m: MediaMeta; onOpen(): void; label: stri
   const url = useObjectUrl(m.thumb);
   return (
     <li className="relative aspect-square overflow-hidden rounded-xl bg-[color:var(--panel-hi)]">
-      <button onClick={onOpen} aria-label={`${label}: ${m.name}`} className="absolute inset-0">
+      <button onClick={onOpen} aria-label={`${label}: ${m.name}`} className="absolute inset-0 focus-visible:-outline-offset-2">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         {url && <img src={url} alt="" loading="lazy" decoding="async" className="size-full object-cover" />}
       </button>
-      {m.favorite && <Heart aria-label="favorite" className="pointer-events-none absolute right-1.5 top-1.5 size-4 fill-pink-400 text-[color:var(--fav)] drop-shadow" />}
+      {m.favorite && <Heart aria-hidden className="pointer-events-none absolute right-1.5 top-1.5 size-4 fill-pink-400 text-[color:var(--fav)] drop-shadow" />}
     </li>
   );
 }
 
 export function GalleryPanel() {
   const t = useTranslations("gallery");
-  const { media, cities, places, galleryPlaceId, locale } = useAtlas();
+  const { media, cities, galleryPlaceId } = useAtlas(useShallow((state) => ({ media: state.media, cities: state.cities, galleryPlaceId: state.galleryPlaceId })));
   const addFiles = useAtlas((s) => s.addFiles);
   const reload = useAtlas((s) => s.reload);
   const [f, setF] = useState<F>(galleryPlaceId ? "place" : "all");
   const [busy, setBusy] = useState(false);
   const [drag, setDrag] = useState(false);
-  const [open, setOpen] = useState<number | null>(null);
+  const [openedId, setOpenedId] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
 
   const items = useMemo(() => media.filter((m) => f === "all" || (f === "fav" ? m.favorite : f === "noplace" ? !m.placeId : m.placeId === galleryPlaceId)), [media, f, galleryPlaceId]);
+  const openedIndex = items.findIndex((image) => image.id === openedId);
   const suggestions = useMemo(() => suggestionsFor(media, cities), [media, cities]);
   const filters: Array<[F, string]> = [["all", "filterAll"], ["fav", "filterFav"], ["noplace", "filterNoPlace"], ...(galleryPlaceId ? ([["place", "filterPlace"]] as Array<[F, string]>) : [])];
 
   async function ingest(files: FileList | File[] | null) {
     const list = files ? Array.from(files) : [];
-    if (!list.length) return;
+    if (!list.length || busy) return;
     setBusy(true);
     try {
       const r = await addFiles(list, { placeId: galleryPlaceId });
       if (r.added) toast.success(t("added", { n: r.added }));
       if (r.rejected.length) toast.error(t("rejected", { n: r.rejected.length, names: r.rejected.slice(0, 3).map((x) => x.name).join(", ") }));
-    } finally { setBusy(false); if (input.current) input.current.value = ""; }
+    } catch (error) { notifyError(error); }
+    finally { setBusy(false); if (input.current) input.current.value = ""; }
   }
 
   async function confirm(assetId: string, cityId: string) {
@@ -62,16 +66,16 @@ export function GalleryPanel() {
   }
 
   return (
-    <div className="h-full overflow-y-auto p-4"
-      onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)}
+    <div className="atlas-scroll h-full space-y-4 overflow-y-auto p-4"
+      onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); setDrag(true); } }}
+      onDragLeave={(e) => { if (!(e.relatedTarget instanceof Node) || !e.currentTarget.contains(e.relatedTarget)) setDrag(false); }}
       onDrop={(e) => { e.preventDefault(); setDrag(false); void ingest(e.dataTransfer.files); }}>
-      <h2 className="mb-2 text-lg font-semibold">{t("title")} <span className="text-sm font-normal text-[color:var(--muted)]">· {t("count", { n: media.length })}</span></h2>
-      <button onClick={() => input.current?.click()} disabled={busy}
-        className={cn("mb-1 flex min-h-20 w-full flex-col items-center justify-center gap-1 rounded-2xl border-2 border-dashed px-3 py-3 text-sm transition", drag ? "border-emerald-400 bg-emerald-500/10" : "border-[color:var(--line)] hover:bg-[color:var(--panel-hi)]")}>
-        <ImagePlus className="size-5 text-[color:var(--accent)]" />{busy ? t("loading") : t("drop")}
-      </button>
-      <input ref={input} data-testid="photo-input" type="file" multiple accept="image/jpeg,image/png,image/webp,image/gif" hidden onChange={(e) => void ingest(e.target.files)} />
-      <p className="mb-3 text-xs text-[color:var(--muted)]">{t("hint")}</p>
+      <WorkspaceHeader title={t("title")} description={media.length ? t("count", { n: media.length }) : undefined} />
+      <div className={cn("atlas-surface space-y-2 p-3", drag && "border-[color:var(--accent)] bg-[color:var(--panel-hi)]")}>
+        <button onClick={() => input.current?.click()} disabled={busy} aria-busy={busy} className="atlas-button atlas-button-primary"><ImagePlus className="size-4" aria-hidden />{busy ? t("loading") : t("choose")}</button>
+        <input ref={input} data-testid="photo-input" type="file" multiple accept="image/jpeg,image/png,image/webp,image/gif" hidden onChange={(e) => void ingest(e.target.files)} />
+        <p className="text-xs text-[color:var(--muted)]">{t("hint")}</p>
+      </div>
 
       {suggestions.length > 0 && (
         <section aria-label={t("suggestions")} className="mb-3 space-y-2 rounded-2xl border border-amber-500/40 bg-amber-500/10 p-3">
@@ -94,16 +98,15 @@ export function GalleryPanel() {
         </section>
       )}
 
-      <div className="mb-3 flex flex-wrap gap-1.5" role="group">
-        {filters.map(([k, label]) => <button key={k} aria-pressed={f === k} onClick={() => setF(k)} className={cn("h-8 rounded-full border px-3 text-xs", f === k ? "border-emerald-500 bg-emerald-500/15 text-[color:var(--ok)]" : "border-[color:var(--line)] hover:bg-[color:var(--panel-hi)]")}>{t(label)}</button>)}
-      </div>
-      {items.length === 0 ? <p className="rounded-xl border border-dashed border-[color:var(--line)] p-4 text-sm text-[color:var(--muted)]">{t("empty")}</p> : (
+      {media.length > 0 && <div className="flex flex-wrap gap-1.5" role="group" aria-label={t("filter")}>
+        {filters.map(([k, label]) => <button key={k} aria-pressed={f === k} onClick={() => { setF(k); setOpenedId(null); }} className="atlas-filter-chip">{t(label)}</button>)}
+      </div>}
+      {items.length === 0 ? <p role="status" className="atlas-surface p-4 text-sm text-[color:var(--muted)]">{t(media.length ? "noMatch" : "empty")}</p> : (
         <ul className="grid grid-cols-2 content-start gap-2 min-[375px]:grid-cols-3" aria-label={t("title")}>
-          {items.map((m, i) => <Thumb key={m.id} m={m} label={t("open")} onOpen={() => setOpen(i)} />)}
+          {items.map((m) => <Thumb key={m.id} m={m} label={t("open")} onOpen={() => setOpenedId(m.id)} />)}
         </ul>
       )}
-      {open !== null && <Lightbox items={items} index={Math.min(open, items.length - 1)} onIndex={setOpen} onClose={() => setOpen(null)} />}
-      <span className="sr-only">{places.length}{locale}</span>
+      {openedIndex >= 0 && <Lightbox items={items} index={openedIndex} onIndex={(index) => setOpenedId(items[index]?.id ?? null)} onClose={() => setOpenedId(null)} />}
     </div>
   );
 }

@@ -7,6 +7,7 @@ import { useAtlas } from "@/store/atlas";
 import type { PartialDate, UserPlace, Visit, VisitStatus } from "@/domain/types";
 import { fmtDate } from "@/lib/formatDate";
 import { cn } from "@/lib/cn";
+import { WorkspaceHeader } from "@/components/WorkspaceHeader";
 
 const filters = ["all", "completed", "planned", "cancelled"] as const;
 const statusColor: Record<VisitStatus, string> = {
@@ -49,15 +50,12 @@ export function JournalPanel() {
   }, [visits, places, filter]);
 
   return (
-    <div className="h-full space-y-5 overflow-y-auto p-4">
-      <header>
-        <h2 className="text-xl font-semibold tracking-tight">{t("title")}</h2>
-        <p className="mt-1 text-sm text-[color:var(--muted)]">{t("description")}</p>
-      </header>
+    <div className="atlas-scroll h-full space-y-4 overflow-y-auto p-4">
+      <WorkspaceHeader title={t("title")} description={t("description")} />
       <div aria-label={t("filter")} role="group" className="flex flex-wrap gap-1.5">
         {filters.map((key) => (
           <button key={key} aria-pressed={key === filter} onClick={() => setFilter(key)}
-            className={cn("min-h-9 rounded-lg border px-2.5 text-xs font-medium", key === filter ? "border-[color:var(--accent)] bg-[color:var(--panel-hi)] text-[color:var(--accent)]" : "border-[color:var(--line)]")}>
+            className="atlas-filter-chip">
             {t(key)}
           </button>
         ))}
@@ -71,13 +69,13 @@ export function JournalPanel() {
       {groups.map(([year, entries]) => (
         <section key={year ?? "undated"} aria-label={year === null ? tv("unknownDate") : String(year)}>
           <h3 className="mb-1 text-sm font-semibold tabular-nums text-[color:var(--muted)]">{year ?? tv("unknownDate")}</h3>
-          <ul className="divide-y divide-[color:var(--line)] border-y border-[color:var(--line)]">
+          <ul className="atlas-surface atlas-list">
             {entries.map(({ visit, place, date }) => (
               <li key={visit.id}>
-                <button onClick={() => select(place, { fly: true })} className="flex min-h-14 w-full items-center gap-3 px-2 py-2.5 text-left hover:bg-[color:var(--panel-hi)]">
+                <button onClick={() => select(place, { fly: true })} className="atlas-row">
                   <span className="grid size-8 shrink-0 place-items-center" aria-hidden>{place.countryIso2 ? <Flag iso2={place.countryIso2} /> : <MapPin className="size-4 text-[color:var(--muted)]" />}</span>
                   <span className="min-w-0 flex-1">
-                    <span className="block break-words text-sm font-semibold">{place.name}</span>
+                    <span className="block text-sm font-semibold [overflow-wrap:anywhere]">{place.name}</span>
                     <span className="block text-xs text-[color:var(--muted)]">{[fmtDate(date, locale), tv(`kinds.${visit.kind === "planned" ? "visit" : visit.kind}`)].filter(Boolean).join(" · ")}</span>
                   </span>
                   <span className={cn("text-xs", statusColor[visit.status])}>{tv(visit.status === "cancelled" ? "cancelledState" : visit.status)}</span>

@@ -26,3 +26,5 @@ T-010: audit pass DONE (uncommitted after 187a314). Antimeridian geodata fix, ba
 | T-016 | 2026-12-10 ART | Codex | P-20261210-007 | Release prepared | Verified T-014 and T-015 changes plus project memory | Prior local suites passed; publication evidence is the remote Git ref | [Session](../sessions/2026-12/20261210-T-016.md) |
 
 | T-017 | 2026-12-10 ART | Codex | P-20261210-008 | DONE, physical iPhone pending | Installed iOS viewport, update behavior, dense map pins and tests | 112 unit, 38 Edge, 3 Edge production, 4 WebKit iPhone profile; build, lint and typecheck PASS | [Session](../sessions/2026-12/20261210-T-017.md) |
+
+| T-018 | 2026-12-10 ART | Codex | P-20261210-009 | DONE, physical iPhone pending | Trip creation and detail, shared workspaces, search, place sheet, gallery, settings and tests | 112 unit, 38 Edge, 3 Edge production, 6 WebKit iPhone profile; build, lint and typecheck PASS | [Session](../sessions/2026-12/20261210-T-018.md) |

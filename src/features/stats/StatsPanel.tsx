@@ -1,11 +1,13 @@
 "use client";
 import { useMemo } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { useTranslations } from "next-intl";
 import { useAtlas } from "@/store/atlas";
 import { COUNTRIES, COUNTRY_BY_ISO } from "@/domain/geo/reference";
 import { Achievements } from "@/features/analytics/Achievements";
 import { AdvancedStats } from "@/features/analytics/AdvancedStats";
 import { computeStats, countingUniverse, progress, type CountCriterion } from "@/domain/rules/stats";
+import { WorkspaceHeader } from "@/components/WorkspaceHeader";
 
 const CONTINENTS = ["Africa", "Asia", "Europe", "North America", "South America", "Oceania"];
 
@@ -13,7 +15,7 @@ export function StatsPanel() {
   const t = useTranslations("stats");
   const tc = useTranslations("continents");
   const slug = (c: string) => c.toLowerCase().replace(" ", "-");
-  const { places, visits, cities, criterion } = useAtlas();
+  const { places, visits, cities, criterion } = useAtlas(useShallow((state) => ({ places: state.places, visits: state.visits, cities: state.cities, criterion: state.criterion })));
   const set = useAtlas((s) => s.set);
   const capSet = useMemo(() => new Set(cities.filter((c) => c.isCapital).map((c) => c.id)), [cities]);
   const stats = useMemo(() => computeStats(places, visits, COUNTRY_BY_ISO, (p) => capSet.has(p.entityId)), [places, visits, capSet]);
@@ -36,10 +38,10 @@ export function StatsPanel() {
   ];
 
   return (
-    <div className="h-full space-y-5 overflow-y-auto p-4">
-      <h2 className="text-lg font-semibold">{t("title")}</h2>
+    <div className="atlas-scroll h-full space-y-5 overflow-y-auto p-4">
+      <WorkspaceHeader title={t("title")} />
       <section aria-label={t("worldProgress")} className="flex items-center gap-4 rounded-2xl bg-[color:var(--panel-hi)] p-4">
-        <svg viewBox="0 0 120 120" className="size-28 shrink-0 -rotate-90" role="img" aria-label={`${prog.counted} ${t("ofTotal", { total: prog.total })}`}>
+        <svg viewBox="0 0 120 120" className="size-24 shrink-0 -rotate-90 min-[380px]:size-28" aria-hidden>
           <circle cx="60" cy="60" r={R} fill="none" stroke="currentColor" strokeOpacity=".12" strokeWidth="10" />
           <circle cx="60" cy="60" r={R} fill="none" stroke="var(--accent)" strokeWidth="10" strokeLinecap="round" strokeDasharray={C} strokeDashoffset={C * (1 - prog.pct)} style={{ transition: "stroke-dashoffset .6s ease" }} />
         </svg>
@@ -50,7 +52,7 @@ export function StatsPanel() {
         </div>
       </section>
 
-      <dl className="grid grid-cols-3 gap-2">
+      <dl className="grid grid-cols-2 gap-2 min-[360px]:grid-cols-3">
         {kpis.map(([k, v]) => (
           <div key={k} className="rounded-xl border border-[color:var(--line)] p-3"><dd className="text-2xl font-semibold tabular-nums">{v}</dd><dt className="text-xs text-[color:var(--muted)]">{k}</dt></div>
         ))}

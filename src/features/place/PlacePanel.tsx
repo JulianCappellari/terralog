@@ -1,13 +1,14 @@
 "use client";
 import { Flag } from "@/components/Flag";
 import { useMemo, useState } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { Check, Heart, Plus, Star, Trash2, Pencil, Bookmark, MapPin, X } from "lucide-react";
 import { notifyError } from "@/lib/notify";
 import { useAtlas } from "@/store/atlas";
 import { COUNTRY_BY_ISO } from "@/domain/geo/reference";
-import { countsAsHistorical, placeStates } from "@/domain/rules/stats";
+import { placeStates } from "@/domain/rules/stats";
 import type { Visit } from "@/domain/types";
 import { VisitForm, type VisitValues } from "./VisitForm";
 import { WishEditor } from "@/features/wishlist/WishEditor";
@@ -21,7 +22,7 @@ export function PlacePanel({ onEditVisit }: { onEditVisit(): void }) {
   const tv = useTranslations("visit");
   const tc = useTranslations("continents");
   const tg = useTranslations("gallery");
-  const { target, places, visits, locale, media } = useAtlas();
+  const { target, places, visits, locale, media } = useAtlas(useShallow((state) => ({ target: state.target, places: state.places, visits: state.visits, locale: state.locale, media: state.media })));
   const { mark, addVisit, editVisit, removeVisit, select, setPanel, saveCustomPlace } = useAtlas.getState();
   const [form, setForm] = useState<{ visit?: Visit; today?: boolean } | null>(null);
   const [confirmId, setConfirmId] = useState<string | null>(null);
@@ -49,12 +50,12 @@ export function PlacePanel({ onEditVisit }: { onEditVisit(): void }) {
   return (
     <div className="atlas-scroll h-full overflow-y-auto">
       <header className="atlas-place-header flex items-start gap-3 px-4 pb-3 pt-4">
-        <div className="atlas-place-emblem grid size-12 shrink-0 place-items-center rounded-2xl bg-[color:var(--panel-hi)] text-sm font-semibold tracking-wider" aria-hidden>{country?.iso2 ?? "·"}</div>
+        <div className="atlas-place-emblem grid size-12 shrink-0 place-items-center rounded-xl bg-[color:var(--panel-hi)]" aria-hidden>{country ? <Flag iso2={target.countryIso2} className="h-5 w-7" /> : <MapPin className="size-5 text-[color:var(--ok)]" />}</div>
         <div className="min-w-0 flex-1">
           {isCustom ? (
             <input aria-label={t("customName")} placeholder={t("customName")} maxLength={200} className="h-9 w-full rounded-lg border border-[color:var(--line)] bg-transparent px-2 text-lg font-semibold outline-none focus:ring-2 focus:ring-[color:var(--accent)]" value={target.name} onChange={(e) => select({ ...target, name: e.target.value })} />
           ) : (
-            <h2 className="flex items-center gap-2 truncate text-lg font-semibold leading-tight"><Flag iso2={target.countryIso2} className="h-5 w-7" /><span className="truncate">{target.name}</span></h2>
+            <h2 className="text-xl font-semibold leading-tight tracking-tight [overflow-wrap:anywhere]">{target.name}</h2>
           )}
           <p className="truncate text-sm text-[color:var(--muted)]">
             {isCustom ? `${t("customPlace")} · ${target.lat?.toFixed(4)}, ${target.lng?.toFixed(4)}` : target.kind === "city" ? country?.name[locale] : country ? tc(country.continent.toLowerCase().replace(" ", "-")) : ""}
@@ -95,7 +96,7 @@ export function PlacePanel({ onEditVisit }: { onEditVisit(): void }) {
 
         <section aria-labelledby="visits-h">
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-            <h3 id="visits-h" className="text-sm font-semibold">{t("visits")} {mine.length > 0 && <span className="text-[color:var(--muted)]">· {mine.filter(countsAsHistorical).length}</span>}</h3>
+            <h3 id="visits-h" className="text-sm font-semibold">{t("visits")} {mine.length > 0 && <span className="text-[color:var(--muted)]">· {mine.length}</span>}</h3>
             {!form && (
               <div className="flex flex-wrap gap-2">
                 <button disabled={needsName} onClick={() => { setForm({ today: true }); onEditVisit(); }} className="min-h-9 rounded-lg border border-[color:var(--line)] px-3 text-sm font-medium hover:bg-[color:var(--panel-hi)]">{t("visitToday")}</button>
